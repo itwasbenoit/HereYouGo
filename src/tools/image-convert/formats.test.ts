@@ -35,7 +35,8 @@ describe('file picker filter', () => {
     const a = acceptAttr().split(',')
     for (const x of ['image/heic', '.heic', '.heif', 'image/heif', 'image/webp', '.avif', 'image/png', '.jpg', '.jpeg']) expect(a).toContain(x)
     for (const x of ['video/mp4', '.mov', '.webm']) expect(a).toContain(x)
-    expect(a.some((x) => x.includes('zip') || x.includes('audio'))).toBe(false)
+    expect(a.some((x) => x.includes('zip'))).toBe(false)
+    for (const x of ['audio/mpeg', '.m4a', '.wav']) expect(a).toContain(x)
     expect(INPUTS).toContain('heic')
   })
   it('gives the native picker the same list', () => {

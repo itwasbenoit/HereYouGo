@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import type React from 'react'
+import { useId, useState } from 'react'
 import { fitSize, type SizeRule } from '../tools/image-convert/size.ts'
-import { Slider } from '../ui/index.ts'
+import { Slider, type Mark } from '../ui/index.ts'
 
 export const MIN_EDGE = 16, MAX_EDGE = 16000
 const px = (n: number) => n.toLocaleString('en-US')
@@ -52,5 +53,28 @@ export function ColoursField({ value, onChange, onCommit }: { value: number; onC
         marks={STOPS.map((s, i) => ({ v: i, label: s.label }))} label="Number of colours" valueText={value ? `${value} colours` : 'All colours'}
         onChange={(i) => onChange(STOPS[i].v)} onCommit={onCommit} />
     </div>
+  )
+}
+
+/** A label on the left and a small joined control on the right, one line. */
+export function Row({ label, info, children }: { label: string; /** plain words for what this does; shows an "i" next to the label */ info?: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <div className="fld-line plain">
+      <span className="row-label">{label}
+        {info && <button type="button" className="info-btn" aria-label={`What is ${label.toLowerCase()}?`} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>i</button>}
+      </span>
+      {children}
+      {info && open && <p id={id} className="info-text">{info}</p>}
+    </div>
+  )
+}
+
+/** A slider that moves between a short list of values, evenly spaced. */
+export function Stops({ label, stops, value, text, onChange }: { label: string; stops: number[]; value: number; text: (v: number) => string; onChange: (v: number) => void }) {
+  const at = Math.max(0, stops.reduce((best, s, i) => (Math.abs(s - value) < Math.abs(stops[best] - value) ? i : best), 0))
+  return (
+    <Slider value={at} min={0} max={stops.length - 1} step={1} marks={stops.map((s, i): Mark => ({ v: i, label: text(s) }))} label={label} valueText={text(stops[at])} onChange={(i) => onChange(stops[i])} />
   )
 }

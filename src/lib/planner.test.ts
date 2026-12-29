@@ -16,7 +16,8 @@ describe('video actions', () => {
     const [g] = planGroups([file('v', mp4)], caps)
     const gif = g.actions.find((a) => a.id === 'video:gif')!
     expect(gif.status).toBe('ready'); expect(gif.bench).toBe('gif'); expect(gif.recommended).toBe(true)
-    expect(g.actions.find((a) => a.id === 'video:mp3')?.status).toBe('soon')
+    expect(g.actions.find((a) => a.id === 'video:audio')?.status).toBe('ready')
+    expect(g.actions.find((a) => a.id === 'video:mp4')?.media?.target).toBe('mp4')
   })
   it('says so plainly when this browser cannot read video', () => {
     const gif = planGroups([file('v', mp4)], { ...caps, videoDecode: false })[0].actions.find((a) => a.id === 'video:gif')!

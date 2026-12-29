@@ -1,10 +1,11 @@
 // The single source of truth for tools. The app, the per-tool HTML pages, the sitemap and the
 // response headers (build/toolPages.ts) are all generated from this list. Pure data: no DOM, no React.
 import { FORMATS, type ImageFormat, type OutputFormat } from './image-convert/formats.ts'
+import type { Level, Target } from './media/settings.ts'
 
 export type ToolGroup = 'images' | 'pdf' | 'audio-video' | 'archives' | 'ai'
 export type PdfAction = 'merge' | 'pages' | 'split' | 'images' | 'jpg' | 'smaller'
-export type Engine = 'image-convert' | 'pdf' | 'video-gif'
+export type Engine = 'image-convert' | 'pdf' | 'video-gif' | 'media'
 
 export interface ToolDef {
   slug: string
@@ -24,6 +25,10 @@ export interface ToolDef {
   note?: string
   /** pdf tools: which action starts as soon as files arrive */
   action?: PdfAction
+  /** media tools: what starts selected once a file arrives */
+  media?: { target: Target; level?: Level }
+  /** what the drop area asks for: 'video', 'sound file' */
+  noun?: string
 }
 
 export const GROUPS: Record<ToolGroup, string> = {
@@ -79,6 +84,20 @@ function gifTools(): ToolDef[] {
   return [t('mp4-to-gif', 'MP4', 'an MP4 video'), t('mov-to-gif', 'MOV', 'a MOV video'), t('webm-to-gif', 'WebM', 'a WebM video'), t('video-to-gif', 'Video', 'any video')]
 }
 
+function mediaTools(): ToolDef[] {
+  const t = (slug: string, title: string, h1: string, description: string, noun: string, media: ToolDef['media']): ToolDef =>
+    ({ slug, title, h1, description: `${description} In your browser. ${PRIVATE}`, group: 'audio-video', status: 'live', engine: 'media', media, noun })
+  return [
+    t('compress-video', 'Compress Video: Make a Video Smaller. Free, Private', 'Compress video', 'Make a video smaller: pick the size and quality, trim it.', 'video', { target: 'mp4', level: 'balanced' }),
+    t('mov-to-mp4', 'MOV to MP4 Converter: Free, Private, No Upload', 'MOV to MP4', 'Turn an iPhone MOV video into an MP4 that plays everywhere.', 'video', { target: 'mp4', level: 'keep' }),
+    t('webm-to-mp4', 'WebM to MP4 Converter: Free, Private, No Upload', 'WebM to MP4', 'Turn a WebM video into an MP4 that plays everywhere.', 'video', { target: 'mp4', level: 'balanced' }),
+    t('mp4-to-webm', 'MP4 to WebM Converter: Free, Private, No Upload', 'MP4 to WebM', 'Turn an MP4 video into a WebM for websites.', 'video', { target: 'webm', level: 'balanced' }),
+    t('mp4-to-mp3', 'MP4 to MP3 Converter: Extract Audio. Free, Private', 'MP4 to MP3', 'Take the sound out of a video and save it as an MP3.', 'video', { target: 'mp3', level: 'balanced' }),
+    t('extract-audio', 'Extract Audio from Video: Free, Private, No Upload', 'Extract audio from video', 'Save just the sound of a video as MP3, M4A or WAV.', 'video', { target: 'mp3', level: 'balanced' }),
+    t('wav-to-mp3', 'WAV to MP3 Converter: Free, Private, No Upload', 'WAV to MP3', 'Turn a WAV recording into a much smaller MP3.', 'sound file', { target: 'mp3', level: 'balanced' }),
+  ]
+}
+
 export const TOOLS: ToolDef[] = [
   pair('heic', 'jpeg', {
     note: 'Works for iPhone photos. Safari converts natively; other browsers load a small HEIC decoder on first use.',
@@ -103,8 +122,8 @@ export const TOOLS: ToolDef[] = [
   },
   ...pdfTools(),
   ...gifTools(),
+  ...mediaTools(),
   // Planned: listed on the home page, no page generated yet (docs/engine-audit-spec.md section 8).
-  { slug: 'mp4-to-mp3', title: 'MP4 to MP3', h1: 'MP4 to MP3', description: 'Extract audio from video.', group: 'audio-video', status: 'soon' },
   { slug: 'open-archive', title: 'Open ZIP, RAR, 7z', h1: 'Open ZIP, RAR, 7z', description: 'Browse and extract archives.', group: 'archives', status: 'soon' },
   { slug: 'remove-background', title: 'Remove background', h1: 'Remove background', description: 'AI cutout on your device.', group: 'ai', status: 'soon' },
 ]

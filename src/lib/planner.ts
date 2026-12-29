@@ -1,6 +1,7 @@
 // The planner: what can we offer for what the person dropped, given what THIS browser can do?
 // Pure function. Image, PDF and video-to-GIF actions run today; the rest are listed honestly as "soon".
 import type { OutputFormat } from '../tools/image-convert/formats.ts'
+import type { Level, Target } from '../tools/media/settings.ts'
 import { formatName, groupLabel, kindKey, type Kind } from './kinds.ts'
 import type { FileMeta } from './metadata.ts'
 
@@ -23,7 +24,9 @@ export interface Action {
   /** set when status is 'ready' and the image engine can run it. 'auto' = the best target for each file */
   to?: OutputFormat | 'auto'
   /** set when the action opens its own workbench instead of converting in place */
-  bench?: 'gif'
+  bench?: 'gif' | 'media'
+  /** the media bench starts with this format */
+  media?: { target: Target; level?: Level }
 }
 
 export interface Group {
@@ -105,14 +108,40 @@ const gifAction = (kind: Kind, caps: Capabilities): Action => ({
 
 const soon = (id: string, eyebrow: string, title: string, headline: string, detail: string, tone: Tone): Action => ({ id, eyebrow, title, headline, detail, status: 'soon', tone })
 
+function videoActions(kind: Kind, caps: Capabilities): Action[] {
+  const name = formatName(kind.format)
+  const same = kind.format === 'mp4'
+  return [
+    gifAction(kind, caps),
+    {
+      id: 'video:mp4', eyebrow: same ? 'Same format' : `${name} to`, title: same ? 'Smaller MP4' : 'MP4', tone: 'blue', bench: 'media', media: { target: 'mp4', level: 'balanced' },
+      headline: caps.videoDecode ? (same ? 'Make it smaller' : 'Plays everywhere') : 'Not in this browser',
+      detail: caps.videoDecode ? 'Shrink it, trim it or change its size' : "Your browser can't read video files. Try Chrome, Edge or Safari",
+      status: caps.videoDecode ? 'ready' : 'unavailable',
+    },
+    { id: 'video:audio', eyebrow: `${name} to`, title: 'MP3', tone: 'teal', bench: 'media', media: { target: 'mp3', level: 'balanced' }, headline: 'Just the sound', detail: 'Also as M4A or WAV. Trim it if you like', status: 'ready' },
+  ]
+}
+
+const AUDIO_TONE: Partial<Record<Target, Tone>> = { mp3: 'teal', m4a: 'rust', wav: 'slate' }
+function audioActions(kind: Kind): Action[] {
+  const name = formatName(kind.format)
+  const about: Record<string, [string, string]> = {
+    mp3: ['Plays on anything', 'A small file that works everywhere'],
+    m4a: ['Apple and most phones', 'Good sound in a small file'],
+    wav: ['Untouched sound', 'Not squeezed at all. Files are big'],
+  }
+  return (['mp3', 'm4a', 'wav'] as Target[]).filter((t) => t !== kind.format).map((t, i) => ({
+    id: `audio:${t}`, eyebrow: `${name} to`, title: t.toUpperCase(), tone: AUDIO_TONE[t]!, bench: 'media' as const, media: { target: t, level: t === 'wav' ? 'keep' as const : 'balanced' as const },
+    headline: about[t][0], detail: about[t][1], status: 'ready' as const, recommended: i === 0,
+  }))
+}
+
 function actionsFor(kind: Kind, formats: string[], metas: FileMeta[], caps: Capabilities): Action[] {
   switch (kind.family) {
     case 'image': return imageActions(formats, metas, caps)
-    case 'video': return [
-      gifAction(kind, caps),
-      soon('video:mp3', `${formatName(kind.format)} to`, 'MP3', 'Just the audio', 'Coming soon', 'teal'),
-    ]
-    case 'audio': return [soon('audio:mp3', `${formatName(kind.format)} to`, 'MP3', 'Plays everywhere', 'Coming soon', 'teal')]
+    case 'video': return videoActions(kind, caps)
+    case 'audio': return audioActions(kind)
     case 'archive': return [soon('archive:open', `${formatName(kind.format)}`, 'Open', 'See what is inside', 'Take out only what you need. Coming soon', 'purple')]
     default: return []
   }

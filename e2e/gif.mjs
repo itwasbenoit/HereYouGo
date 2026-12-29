@@ -31,6 +31,14 @@ const problems = [], reqs = []
 page.on('pageerror', (e) => problems.push(e.message)); page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
 page.on('request', (r) => reqs.push(r))
 
+// Making a GIF is slow work: it starts when the button is pressed, never while you are still choosing.
+const label = (page) => page.evaluate(() => document.querySelector('.dl-bar .btn-ink')?.textContent ?? '')
+const make = async (page) => {
+  await page.waitForFunction(() => /^Make GIF/.test(document.querySelector('.dl-bar .btn-ink')?.textContent ?? '') && !document.querySelector('.dl-bar .btn-ink').disabled, null, { timeout: 60000 })
+  await page.click('.dl-bar .btn-ink')
+  await page.waitForFunction(() => /^Download GIF/.test(document.querySelector('.dl-bar .btn-ink')?.textContent ?? '') && !document.querySelector('.dl-bar .btn-ink').disabled && !document.querySelector('.dl-bar .dl-wait'), null, { timeout: 180000 })
+}
+
 const gifFacts = () => page.evaluate(async () => {
   const src = document.querySelector('.stage .canvas img')?.src
   if (!src) return null
@@ -41,8 +49,11 @@ const gifFacts = () => page.evaluate(async () => {
 await page.goto(BASE + '/mp4-to-gif/')
 assert.match(await page.textContent('h1'), /MP4 to GIF/)
 await page.setInputFiles('.drop-hit input[type=file]', clip)
-await page.waitForSelector('.stage .canvas img', { timeout: 60000 })
-await page.waitForFunction(() => !document.querySelector('.dl-bar .dl-wait') && !!document.querySelector('.dl-bar .btn-ink:not([disabled])'), null, { timeout: 60000 })
+await page.waitForSelector('.stage video', { timeout: 60000 })
+await page.waitForFunction(() => /^Make GIF/.test(document.querySelector('.dl-bar .btn-ink')?.textContent ?? '') && !document.querySelector('.dl-bar .btn-ink').disabled, null, { timeout: 60000 })
+await page.waitForTimeout(1500)
+assert.ok(!(await page.$('.dl-bar .dl-wait')) && !(await page.$('.stage .canvas img')), 'nothing is made until the button is pressed')
+await make(page)
 let g = await gifFacts()
 assert.equal(g.head, 'GIF89a'); assert.equal(g.w, 480); assert.equal(g.h, 270)
 assert.match(await page.textContent('.stage .stats'), /480 × 270.*Length.*5 s/)
@@ -51,8 +62,7 @@ assert.match(await page.textContent('.stage .stats'), /480 × 270.*Length.*5 s/)
 await page.click('.seg[aria-label=View] button:has-text("Edit")')
 await page.waitForSelector('.cropper .crop-box', { timeout: 30000 })
 await page.click('.seg-c button:has-text("1:1")')
-await page.waitForFunction(() => !!document.querySelector('.dl-bar .dl-wait'), null, { timeout: 10000 })
-await page.waitForFunction(() => !document.querySelector('.dl-bar .dl-wait') && !!document.querySelector('.dl-bar .btn-ink:not([disabled])'), null, { timeout: 60000 })
+await make(page)
 await page.click('.seg[aria-label=View] button:has-text("Result")')
 await page.waitForSelector('.stage .canvas img')
 const sq = await gifFacts()
@@ -63,28 +73,24 @@ await page.waitForSelector('.cropper .crop-box')
 await page.click('.crop-tools button[title="Turn right"]')
 await page.click('.crop-tools button[title="Undo all changes"]')
 await page.click('.crop-tools button[title="Turn right"]')
-await page.waitForFunction(() => !!document.querySelector('.dl-bar .dl-wait'), null, { timeout: 10000 })
-await page.waitForFunction(() => !document.querySelector('.dl-bar .dl-wait') && !!document.querySelector('.dl-bar .btn-ink:not([disabled])'), null, { timeout: 60000 })
+await make(page)
 await page.click('.seg[aria-label=View] button:has-text("Result")')
 const tall = await gifFacts()
 assert.ok(tall.h > tall.w, `turned GIF is tall (${tall.w} x ${tall.h})`)
 await page.click('.seg[aria-label=View] button:has-text("Edit")')
 await page.click('.crop-tools button[title="Undo all changes"]')
-await page.waitForFunction(() => !!document.querySelector('.dl-bar .dl-wait'), null, { timeout: 10000 })
-await page.waitForFunction(() => !document.querySelector('.dl-bar .dl-wait') && !!document.querySelector('.dl-bar .btn-ink:not([disabled])'), null, { timeout: 60000 })
+await make(page)
 await page.click('.seg[aria-label=View] button:has-text("Result")')
 
 // a starting point changes the size
 await page.click('.presets button:has-text("Small")')
-await page.waitForFunction(() => !!document.querySelector('.dl-bar .dl-wait'))
-await page.waitForFunction(() => !document.querySelector('.dl-bar .dl-wait') && !!document.querySelector('.dl-bar .btn-ink:not([disabled])'), null, { timeout: 60000 })
+await make(page)
 const small = await gifFacts()
 assert.equal(small.w, 320); assert.ok(small.bytes < g.bytes, `small (${small.bytes}) is smaller than balanced (${g.bytes})`)
 
 // play once: no loop block
 await page.click('.seg-c[aria-label=Repeat] button:has-text("Once")')
-await page.waitForFunction(() => !!document.querySelector('.dl-bar .dl-wait'))
-await page.waitForFunction(() => !document.querySelector('.dl-bar .dl-wait') && !!document.querySelector('.dl-bar .btn-ink:not([disabled])'), null, { timeout: 60000 })
+await make(page)
 const once = await page.evaluate(async () => new TextDecoder('latin1').decode(new Uint8Array(await (await fetch(document.querySelector('.stage .canvas img').src)).arrayBuffer())).includes('NETSCAPE'))
 assert.equal(once, false, 'no loop extension when played once')
 
@@ -92,9 +98,12 @@ const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.dl-b
 assert.match(dl.suggestedFilename(), /\.gif$/)
 await page.screenshot({ path: `/tmp/hyg-gif-${which}.png`, fullPage: true })
 
-// the home page opens the same workbench when only a video is dropped
+// a dropped video opens its workbench; the GIF format opens the same workbench
 await page.goto(BASE + '/')
 await page.setInputFiles('.drop-hit input[type=file]', clip)
+await page.waitForSelector('.seg-row[aria-label$=format] button:has-text("GIF")', { timeout: 30000 })
+await page.screenshot({ path: `/tmp/hyg-home-video-${which}.png`, fullPage: true })
+await page.click('.seg-row[aria-label$=format] button:has-text("GIF")')
 await page.waitForSelector('.stage video', { timeout: 30000 })
 
 assert.deepEqual(problems, [], 'no console errors or CSP violations')

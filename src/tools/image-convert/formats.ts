@@ -61,13 +61,16 @@ export const INPUTS: ImageFormat[] = ['heic', 'jpeg', 'png', 'webp', 'avif', 'gi
 /** Video files we can turn into GIFs. Listed by type and extension: some systems give .mov or .mkv no type. */
 export const VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska']
 export const VIDEO_EXTS = ['.mp4', '.m4v', '.mov', '.webm', '.mkv']
+/** Sound files we can turn into another format. */
+export const AUDIO_TYPES = ['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/flac']
+export const AUDIO_EXTS = ['.mp3', '.m4a', '.wav', '.ogg', '.oga', '.flac']
 
 /** Value for <input accept>. HEIC is listed explicitly, by type and extension, because some systems do not know its type. */
 export const acceptAttr = () =>
-  [...INPUTS.flatMap((f) => [FORMATS[f].mime, `.${FORMATS[f].ext}`]), 'image/heif', '.heif', '.jpeg', 'application/pdf', '.pdf', ...VIDEO_TYPES, ...VIDEO_EXTS].join(',')
+  [...INPUTS.flatMap((f) => [FORMATS[f].mime, `.${FORMATS[f].ext}`]), 'image/heif', '.heif', '.jpeg', 'application/pdf', '.pdf', ...VIDEO_TYPES, ...VIDEO_EXTS, ...AUDIO_TYPES, ...AUDIO_EXTS].join(',')
 
 /** Same list in the shape showOpenFilePicker wants. */
 export const pickerTypes = () => [{
-  description: 'Photos, images, PDFs and videos',
-  accept: Object.fromEntries([...INPUTS.map((f) => [FORMATS[f].mime, [`.${FORMATS[f].ext}`, ...(f === 'jpeg' ? ['.jpeg'] : []), ...(f === 'heic' ? ['.heif'] : [])]]), ['image/heif', ['.heif']], ['application/pdf', ['.pdf']], ...VIDEO_TYPES.map((t) => [t, VIDEO_EXTS])]) as Record<string, string[]>,
+  description: 'Photos, images, PDFs, videos and sound',
+  accept: Object.fromEntries([...INPUTS.map((f) => [FORMATS[f].mime, [`.${FORMATS[f].ext}`, ...(f === 'jpeg' ? ['.jpeg'] : []), ...(f === 'heic' ? ['.heif'] : [])]]), ['image/heif', ['.heif']], ['application/pdf', ['.pdf']], ...VIDEO_TYPES.map((t) => [t, VIDEO_EXTS]), ...AUDIO_TYPES.map((t) => [t, AUDIO_EXTS])]) as Record<string, string[]>,
 }]

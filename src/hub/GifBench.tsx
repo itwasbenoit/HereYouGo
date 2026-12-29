@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useId, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { download, formatBytes } from '../lib/files.ts'
 import type { FileMeta } from '../lib/metadata.ts'
 import { runGif, type GifRun } from '../tools/video-gif/runner.ts'
@@ -8,11 +8,13 @@ import {
   clampSettings, COLOR_STOPS, sourceSize, defaultSettings, FPS_STOPS, frameTimes, MAX_WIDTH, outputSize, SPEEDS, WIDTHS,
   type Detail, type GifSettings,
 } from '../tools/video-gif/settings.ts'
-import { RangeSlider, Segmented, SizeChange, Slider, type Mark } from '../ui/index.ts'
+import { RangeSlider, Segmented, SizeChange } from '../ui/index.ts'
 import { Stat, Stats, StageFrame } from '../ui/Stage.tsx'
 import { DownloadBar } from './DownloadBar.tsx'
 import { FileBar } from './FileBar.tsx'
 import { Cropper } from './Cropper.tsx'
+import { MediaFormat, type Pick } from './MediaFormat.tsx'
+import { Row, Stops } from './Fields.tsx'
 import { Panel, Step } from './Panel.tsx'
 import type { StageItem } from './Stage.tsx'
 
@@ -32,31 +34,8 @@ const PRESETS: { id: string; label: string; patch: Partial<GifSettings> }[] = [
   { id: 'large', label: 'Large', patch: { width: 640, fps: 15, colors: 256, detail: 'full' } },
 ]
 
-/** A label on the left and a small joined control on the right, one line. */
-function Row({ label, info, children }: { label: string; /** plain words for what this does; shows an "i" next to the label */ info?: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const id = useId()
-  return (
-    <div className="fld-line plain">
-      <span className="row-label">{label}
-        {info && <button type="button" className="info-btn" aria-label={`What is ${label.toLowerCase()}?`} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>i</button>}
-      </span>
-      {children}
-      {info && open && <p id={id} className="info-text">{info}</p>}
-    </div>
-  )
-}
-
-/** A slider that moves between a short list of values, evenly spaced. */
-function Stops({ label, stops, value, text, onChange }: { label: string; stops: number[]; value: number; text: (v: number) => string; onChange: (v: number) => void }) {
-  const at = Math.max(0, stops.reduce((best, s, i) => (Math.abs(s - value) < Math.abs(stops[best] - value) ? i : best), 0))
-  return (
-    <Slider value={at} min={0} max={stops.length - 1} step={1} marks={stops.map((s, i): Mark => ({ v: i, label: text(s) }))} label={label} valueText={text(stops[at])} onChange={(i) => onChange(stops[i])} />
-  )
-}
-
-export function GifBench({ sources, skipped, onAdd, onRemove, onBack }: {
-  sources: VideoSource[]; skipped: number; onAdd: (files: File[]) => void; onRemove: (id: string) => void; onBack?: () => void
+export function GifBench({ sources, skipped, onFormat, onAdd, onRemove, onBack }: {
+  sources: VideoSource[]; skipped: number; /** another format was picked at the end of the panel */ onFormat: (to: Exclude<Pick, 'gif'>) => void; onAdd: (files: File[]) => void; onRemove: (id: string) => void; onBack?: () => void
 }) {
   const [selId, setSelId] = useState<string>()
   const sel = sources.find((s) => s.id === selId) ?? sources[0]
@@ -110,35 +89,29 @@ export function GifBench({ sources, skipped, onAdd, onRemove, onBack }: {
   const urls = useRef(new Set<string>())
   useEffect(() => () => { run.current?.go.cancel(); urls.current.forEach((u) => URL.revokeObjectURL(u)) }, [])
   const key = s ? JSON.stringify(s) : ''
-  const lastTrim = useRef(false)
-  useEffect(() => {
-    if (!sel || !s || !e.info || e.madeFrom === key) return
-    const id = sel.id, file = sel.file, settings = s, madeFrom = key
-    const timer = window.setTimeout(() => {
-      run.current?.go.cancel()
-      const go = runGif(file, settings, (f, phase) => patch(id, { progress: phase === 'colours' ? f * 0.15 : 0.15 + f * 0.85 }))
-      run.current = { id, go }
-      patch(id, { progress: 0, failed: undefined })
-      go.promise.then(
-        (r) => {
-          const url = URL.createObjectURL(r.blob); urls.current.add(url)
-          setEntries((m) => {
-            const old = m[id]?.out
-            if (old) { URL.revokeObjectURL(old.url); urls.current.delete(old.url) }
-            return { ...m, [id]: { ...m[id], progress: undefined, madeFrom, out: { url, blob: r.blob, name: `${base(file.name)}.gif`, w: r.width, h: r.height, frames: r.frames, seconds: r.seconds } } }
-          })
-          if (!lastTrim.current) setView('gif')
-        },
-        (err: Error & { code?: string }) => { if (err.code !== 'cancelled') patch(id, { progress: undefined, failed: err.message }) },
-      )
-    }, 500)
-    return () => window.clearTimeout(timer)
-  }, [sel?.id, key, e.info]) // eslint-disable-line react-hooks/exhaustive-deps
+  const make = (id: string, file: File, settings: GifSettings, madeFrom: string) => {
+    run.current?.go.cancel()
+    const go = runGif(file, settings, (f, phase) => patch(id, { progress: phase === 'colours' ? f * 0.15 : 0.15 + f * 0.85 }))
+    run.current = { id, go }
+    patch(id, { progress: 0, failed: undefined })
+    go.promise.then(
+      (r) => {
+        const url = URL.createObjectURL(r.blob); urls.current.add(url)
+        setEntries((m) => {
+          const old = m[id]?.out
+          if (old) { URL.revokeObjectURL(old.url); urls.current.delete(old.url) }
+          return { ...m, [id]: { ...m[id], progress: undefined, madeFrom, out: { url, blob: r.blob, name: `${base(file.name)}.gif`, w: r.width, h: r.height, frames: r.frames, seconds: r.seconds } } }
+        })
+        setView('gif')
+      },
+      (err: Error & { code?: string }) => { if (err.code !== 'cancelled') patch(id, { progress: undefined, failed: err.message }) },
+    )
+  }
+  const cancel = () => { run.current?.go.cancel(); if (sel) patch(sel.id, { progress: undefined }) }
 
-  const change = (p: Partial<GifSettings>, trim = false) => {
+  const change = (p: Partial<GifSettings>) => {
     if (!sel || !e.info || !s) return
-    lastTrim.current = trim || 'edit' in p // while trimming or cropping, stay where you are
-    if (trim) setView('edit')
+    setView('edit') // the picture on screen is the one you are changing
     patch(sel.id, { s: clampSettings({ ...s, ...p }, e.info.duration, e.info.width) })
   }
 
@@ -198,7 +171,6 @@ export function GifBench({ sources, skipped, onAdd, onRemove, onBack }: {
             : gifOnScreen ? <img src={out.url} alt={`Preview of ${out.name}`} />
             : <>{clip({})}</>}
           {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />Making your GIF… {Math.round((e.progress ?? 0) * 100)}%</div>}
-          {!busy && stale && gifOnScreen && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />Updating…</div>}
         </div>
       ) : (
         <Cropper key={sel.id} media={clip} width={info.width} height={info.height} edit={s.edit} busy={busy} onChange={(ed) => change({ edit: ed })} />
@@ -216,10 +188,13 @@ export function GifBench({ sources, skipped, onAdd, onRemove, onBack }: {
           {sel && (
             <DownloadBar
               summary={busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Making your GIF… {Math.round((e.progress ?? 0) * 100)}%</span>
-                : stale ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Updating…</span>
-                : out ? <SizeChange before={sel.file.size} after={out.blob.size} />
-                : e.error ? '' : <span className="dl-wait"><span className="spin" aria-hidden="true" />{info ? 'Making your GIF…' : 'Reading your video…'}</span>}
-              label="Download GIF" disabled={!out || busy} onClick={() => out && download(out.blob, out.name)}
+                : !info && !e.error ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Reading your video…</span>
+                : out && !stale ? <SizeChange before={sel.file.size} after={out.blob.size} />
+                : <SizeChange before={sel.file.size} />}
+              label={!out || stale ? 'Make GIF' : 'Download GIF'}
+              disabled={!out || stale ? !info || !!e.error || busy : busy}
+              onClick={() => (!out || stale ? (make(sel.id, sel.file, s!, key)) : download(out.blob, out.name))}
+              secondary={busy ? <button type="button" className="link solo" onClick={cancel}>Cancel</button> : undefined}
               note={out && out.blob.size > 15 * 1024 * 1024 ? <p className="warn-note">This GIF is large ({formatBytes(out.blob.size)}). Many sites and chat apps refuse files over 10 to 15 MB. Try Small, fewer colours, or a shorter clip.</p> : undefined}
             />
           )}
@@ -231,7 +206,7 @@ export function GifBench({ sources, skipped, onAdd, onRemove, onBack }: {
                 <div className="adj roomy">
                   <div className="fld"><span className="fld-row"><span>Clip <b className="tnum">{clock(s.start)} – {clock(s.end)}</b></span>
                     <span className="fld-aside tnum"><b>{secs(span)}</b>{s.speed !== 1 ? <> · plays for <b>{secs(span / s.speed)}</b></> : null}</span></span>
-                    <RangeSlider value={{ start: s.start, end: s.end }} limits={{ min: 0, max: info.duration, minSpan: Math.min(0.5, info.duration), maxSpan: Infinity }} labels={['0:00', clock(info.duration).replace(/\.\d$/, '')]} text={(v) => `${secs(v)} into the video`} onChange={(r) => change(r, true)} />
+                    <RangeSlider value={{ start: s.start, end: s.end }} limits={{ min: 0, max: info.duration, minSpan: Math.min(0.5, info.duration), maxSpan: Infinity }} labels={['0:00', clock(info.duration).replace(/\.\d$/, '')]} text={(v) => `${secs(v)} into the video`} onChange={(r) => change(r)} />
                   </div>
                 </div>
               </Step>
@@ -274,6 +249,10 @@ export function GifBench({ sources, skipped, onAdd, onRemove, onBack }: {
                     <Segmented compact label="Repeat" options={[{ value: 'loop', label: 'Forever' }, { value: 'once', label: 'Once' }]} value={s.loop ? 'loop' : 'once'} onChange={(v) => change({ loop: v === 'loop' })} />
                   </Row>
                 </div>
+              </Step>
+
+              <Step title="Format">
+                <MediaFormat value="gif" hasPicture gifOk onPick={(to) => { if (to !== 'gif') onFormat(to) }} />
               </Step>
             </>
           )}
