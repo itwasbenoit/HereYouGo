@@ -25,24 +25,24 @@ export async function chooseFiles(input: HTMLInputElement | null, onFiles: (f: F
 }
 
 /** The drop target. A big one to start, a slim one once files are in. Clicking it opens the file picker. */
-export function DropArea({ big, title, sub, onFiles, heading }: { big: boolean; title: string; sub: string; onFiles: (f: File[]) => void; heading?: boolean }) {
+export function DropArea({ big = false, home, chips, title, sub, onFiles, heading }: { big?: boolean; home?: boolean; chips?: boolean; title: string; sub: string; onFiles: (f: File[]) => void; heading?: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   const Title = heading ? 'h1' : 'div'
   return (
-    <div className={`drop${big ? ' big' : ''}`}>
+    <div className={`drop${big ? ' big' : ''}${home ? ' home' : ''}`}>
       <label className="drop-hit">
         <span className="sr-only">Choose files from your device</span>
         <input ref={input} type="file" multiple accept={acceptAttr()}
           onClick={(e) => { if (nativePicker()) { e.preventDefault(); void chooseFiles(null, onFiles) } }}
           onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = '' }} />
       </label>
-      <div className="dropic"><TrayIcon size={big ? 46 : 34} /></div>
+      <div className="dropic"><TrayIcon size={big ? 46 : home ? 36 : 34} /></div>
       <div className="drop-text">
         <Title className="drop-title">{title}</Title>
         <p className="drop-sub">{sub}</p>
       </div>
       <span className="btn-ink" aria-hidden="true">Choose files</span>
-      {big && <div className="fmts" aria-hidden="true">{LIVE.map((f) => <span key={f}>{f}</span>)}</div>}
+      {(big || chips) && <div className="fmts" aria-hidden="true">{LIVE.map((f) => <span key={f}>{f}</span>)}</div>}
     </div>
   )
 }

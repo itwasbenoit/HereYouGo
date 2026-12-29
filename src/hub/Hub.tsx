@@ -20,6 +20,7 @@ import { DragOverlay, DropArea } from './DropArea.tsx'
 import { useWindowDrop } from './useWindowDrop.ts'
 import { Header } from './Header.tsx'
 import { ToolsList } from './ToolsList.tsx'
+import { HomeHero, HowItWorks } from './Home.tsx'
 import { CombinePanel } from './combine/CombinePanel.tsx'
 import { useCombine } from './combine/useCombine.ts'
 import { moved } from './reorder.ts'
@@ -351,8 +352,8 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const imageChosen = !!activeCombine || groups.some((g) => g.kind.family === 'image' && chosen[g.id])
 
   return (
-    <div className="wrap">
-      <Header />
+    <div className={`wrap${empty && !tool ? ' home' : ''}`}>
+      {empty && !tool ? <div className="field"><Header /><HomeHero onFiles={addFiles} /></div> : <Header />}
 
       <p className="sr-only" aria-live="polite">{status}</p>
       <input ref={againInput} className="sr-only" tabIndex={-1} type="file" accept={acceptAttr()} onChange={(e) => { addFiles([...(e.target.files ?? [])], wantRef.current); e.target.value = '' }} aria-hidden="true" />
@@ -364,13 +365,9 @@ export function Hub({ tool }: { tool?: ToolDef }) {
       {empty ? (
         <main className="empty">
           {tool && <div className="hero"><h1>{tool.h1}</h1><p>{tool.description}</p></div>}
-          <DropArea big title={title} sub={tool ? 'Your files never leave your device. Nothing is uploaded.' : 'Photos, images and PDFs: convert them, join them, split them. Turn a video into a GIF or an MP4, or take the sound out of it. Open ZIP, RAR and 7z files, or make a ZIP.'} onFiles={addFiles} heading={!tool} />
+          {tool && <DropArea big title={title} sub="Your files never leave your device. Nothing is uploaded." onFiles={addFiles} />}
           <History recs={recent} onAgain={reconvert} onRemove={dropRecent} onClear={wipeRecent} note={again} />
-          <section className="trio" aria-label="Why people use HereYouGo">
-            <div className="card"><h2>Never uploaded</h2><p>Your files never leave your device. They aren&rsquo;t sent to us or anyone else.</p></div>
-            <div className="card"><h2>No limits</h2><p>No account, no watermark, as many files as you like.</p></div>
-            <div className="card"><h2>Straight answers</h2><p>If something can&rsquo;t be done in your browser, we tell you before you start.</p></div>
-          </section>
+          {!tool && <HowItWorks />}
           <ToolsList />
         </main>
       ) : showPdf ? (

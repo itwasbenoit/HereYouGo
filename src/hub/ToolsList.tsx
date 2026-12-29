@@ -1,18 +1,21 @@
-import { GROUPS, TOOLS } from '../tools/registry.ts'
+import { GROUPS, TOOLS, type ToolGroup } from '../tools/registry.ts'
 
+/** Every tool, as plain links: the way to a tool you already know the name of. */
 export function ToolsList() {
+  const groups = (Object.keys(GROUPS) as ToolGroup[]).filter((g) => TOOLS.some((t) => t.group === g && t.status === 'live'))
+  const soon = TOOLS.filter((t) => t.status === 'soon')
   return (
-    <section className="tools" aria-label="Everything we can do">
-      <h2>Or pick a tool</h2>
-      {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => {
-        const list = TOOLS.filter((t) => t.group === g)
-        return (
-          <div key={g} id={g} className="tools-grp">
+    <footer className="tools" id="tools" aria-labelledby="tools-h">
+      <h2 id="tools-h">All tools</h2>
+      <div className="tools-cols">
+        {groups.map((g) => (
+          <div key={g} className="tools-col">
             <h3>{GROUPS[g]}</h3>
-            <ul>{list.map((t) => <li key={t.slug}>{t.status === 'live' ? <a href={`/${t.slug}/`}>{t.h1}</a> : <span className="soon">{t.h1} <i>soon</i></span>}</li>)}</ul>
+            <ul>{TOOLS.filter((t) => t.group === g && t.status === 'live').map((t) => <li key={t.slug}><a href={`/${t.slug}/`}>{t.h1}</a></li>)}</ul>
           </div>
-        )
-      })}
-    </section>
+        ))}
+      </div>
+      {soon.length > 0 && <p className="soon-line">Coming soon: {soon.map((t) => t.h1).join(', ')}</p>}
+    </footer>
   )
 }
