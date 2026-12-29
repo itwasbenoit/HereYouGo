@@ -166,6 +166,8 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
   // ---- making the file ------------------------------------------------------------------------------------------------
   const bytesOf = async (f: File) => new Uint8Array(await f.arrayBuffer())
   const finish = (name: string, blob: Blob, extra = '') => { download(blob, name); setSaid(`${name} saved${extra}`); }
+  /** Pages to save as pictures: the ones selected on the stage, or all of them when none are. */
+  const jpgRefs = (id: string, n: number): PageRef[] => { const all = pagesOf(id, n); const on = [...new Set(marked)].filter((k) => k < all.length).sort((a, b) => a - b); return on.length ? on.map((k) => all[k]) : all }
   /** The chosen pages (turned, in order) as pictures: a zip, or one file for one page. */
   const renderPictures = async (info: PdfInfo, src: PdfSource, refs: PageRef[]) => {
     const files: { name: string; blob: Blob }[] = []
@@ -233,7 +235,7 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
         if (files.length === 1) finish(files[0].name, files[0].blob)
         else finish(`${base(sel.file.name)} (split).zip`, await zipFiles(files), ` · ${files.length} files`)
       } else if (act === 'jpg' && sel && ready) {
-        await renderPictures(ready, sel, pagesOf(sel.id, ready.numPages))
+        await renderPictures(ready, sel, jpgRefs(sel.id, ready.numPages))
       } else if (act === 'images' && sel) {
         const items = (found[sel.id]?.items ?? []).filter((f) => !skip.has(`${sel.id}:${f.id}`))
         const ext = picOut === 'png' ? 'png' : 'jpg'
@@ -262,7 +264,7 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
     can = groups.length > 0
     cta = !can ? (splitMode === 'cuts' ? 'Click between pages to cut' : 'Pick the pages to keep') : splitMode === 'pick' ? (pagesAsPictures ? `Download ${picks.size} ${picks.size === 1 ? (picOut === 'png' ? 'PNG' : 'JPG') : 'pictures (.zip)'}` : `Download ${picks.size} ${picks.size === 1 ? 'page' : 'pages'}`) : `Download ${groups.length} files (.zip)`
   }
-  else if (act === 'jpg') { const n = ready ? pagesOf(sel!.id, ready.numPages).length : 0; cta = n > 1 ? `Download ${n} pictures (.zip)` : `Download ${picOut === 'png' ? 'PNG' : 'JPG'}`; can = !!ready && n > 0 }
+  else if (act === 'jpg') { const n = ready ? jpgRefs(sel!.id, ready.numPages).length : 0; cta = n > 1 ? `Download ${n} pictures (.zip)` : `Download ${picOut === 'png' ? 'PNG' : 'JPG'}`; can = !!ready && n > 0 }
   else if (act === 'images') { cta = picked > 1 ? `Download ${picked} pictures (.zip)` : 'Download picture'; can = picked > 0 }
   const needsOne = act !== 'merge'
   const stageStats = act === 'merge'

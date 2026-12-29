@@ -13,6 +13,7 @@ const asPick = (a: Action): Pick => (a.combine ? { combine: a.combine } : { to: 
  * one file. Only one pill is on across both rows, with a single line about it.
  */
 export function FormatPicker({ group, value, onPick }: { group: Group; value?: Pick; onPick: (p: Pick) => void }) {
+  const one = group.fileIds.length === 1 // one picture: "each" and "all in one" would only confuse
   const acts = group.actions.filter((a) => a.to || a.combine)
   const option = (a: Action): SegOption<string> => ({
     value: key(asPick(a)), label: a.to === 'auto' ? 'Best for each' : a.title.replace(/^Smaller /, ''),
@@ -27,8 +28,8 @@ export function FormatPicker({ group, value, onPick }: { group: Group; value?: P
   )
   return (
     <div className="fld fmt-groups">
-      {row('Each picture', acts.filter((a) => a.to))}
-      {row('All in one file', acts.filter((a) => a.combine))}
+      {row(one ? 'Image' : 'Each picture', acts.filter((a) => a.to))}
+      {row(one ? 'Or make a' : 'All in one file', acts.filter((a) => a.combine))}
     </div>
   )
 }

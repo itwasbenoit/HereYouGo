@@ -288,7 +288,7 @@
 .stage-acts{flex:none;display:flex;align-items:center;gap:4px}
 .stage-acts .seg{padding:2px;margin-right:6px}.stage-acts .seg button{padding:6px 13px;font-size:.84rem}
 .stage-acts .ico{width:36px;height:36px}
-.add-ico{position:relative;display:inline-grid;place-items:center;cursor:pointer}.add-ico input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.add-ico{position:relative;display:inline-grid;place-items:center;cursor:pointer}.add-ico{overflow:hidden}.add-ico input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;font-size:0}
 .stage-note{margin:0;color:var(--muted);font-size:.86rem}
 /* several files: the name opens a menu */
 .file-pick{display:inline-flex;align-items:center;gap:8px;max-width:100%;border:0;background:none;padding:0;text-align:left;cursor:pointer}
