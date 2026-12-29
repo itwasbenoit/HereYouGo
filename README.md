@@ -42,8 +42,6 @@ If it saved you some trouble, you can say thanks with a coffee. It's optional, a
   <a href="https://paypal.me/itwasbenoit"><b>☕ Buy me a coffee</b></a>
 </p>
 
-Starring the repo helps too.
-
 ## What it does
 
 - **Photos:** HEIC, WebP, AVIF, PNG, JPG, GIF and BMP to JPG, PNG or WebP. Resize, crop, rotate, compress.
@@ -51,22 +49,19 @@ Starring the repo helps too.
 - **Video and sound:** MP4, WebM, GIF, MP3, M4A and WAV. Trim, crop, resize.
 - **Archives:** open ZIP, RAR, 7z, TAR, GZ, ISO and CAB. Make ZIPs.
 - **AI, on your device:** remove a background, make a picture 2x or 4x bigger. The models download once and are cached.
-- **Drop anything:** drop a mix of files and it offers what fits each one. Common jobs also have their own URL (`/heic-to-jpg/`, `/merge-pdf/`, `/video-to-gif/`).
-
-OCR and transcription are planned.
+- **Drop anything:** drop a mix of files and it offers what fits each one.
 
 ## Principles
 
 - Nothing is uploaded. The page has a strict Content Security Policy, so the browser itself blocks requests to other origins.
 - No accounts, no limits, no watermarks, no ads, no tracking.
-- When a browser can't do something (Safari can't encode WebP, no browser makes HEIC), the app says so.
 
 ## Contributing
 
-To run it locally, see [DEVELOPMENT.md](DEVELOPMENT.md). The rules are in [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues through [SECURITY.md](SECURITY.md).
+See [DEVELOPMENT.md](DEVELOPMENT.md) and [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md).
 
 ## Licence
 
-[MIT](LICENSE). Dependencies keep their own licences (MIT, Apache-2.0, MPL-2.0, OFL-1.1, and LGPL-3.0 for `heic-to`). The models are BiRefNet-lite (MIT) and Real-ESRGAN (BSD-3-Clause).
+[MIT](LICENSE). Dependencies keep their own licences.
 
 By [@itwasbenoit](https://github.com/itwasbenoit).
