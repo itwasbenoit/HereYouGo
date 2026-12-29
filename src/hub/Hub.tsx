@@ -25,6 +25,7 @@ import { ColoursField, QUALITY_MARKS, SizeField } from './Fields.tsx'
 import { Slider } from '../ui/index.ts'
 import { PrivacyPill } from './Privacy.tsx'
 
+const GifBench = lazy(() => import('./GifBench.tsx').then((m) => ({ default: m.GifBench })))
 const PdfBench = lazy(() => import('./PdfBench.tsx').then((m) => ({ default: m.PdfBench })))
 
 type Choice = OutputFormat | 'auto'
@@ -54,6 +55,8 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const [status, setStatus] = useState('')
   /** the person asked to put pictures in a PDF */
   const [pdfMode, setPdfMode] = useState(false)
+  /** the person picked 'video to GIF' */
+  const [gifMode, setGifMode] = useState(false)
   const optsRef = useRef(opts); optsRef.current = opts
   const itemsRef = useRef<Item[]>([]); itemsRef.current = items
   const chosenRef = useRef<Record<string, Choice>>({}); chosenRef.current = chosen
@@ -93,6 +96,11 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const showPdf = pdfMode || tool?.engine === 'pdf' || items.some((i) => i.meta?.kind.family === 'pdf')
   const pdfSources = items.filter((i): i is Item & { meta: FileMeta } => !!i.meta && (i.meta.kind.family === 'pdf' || i.meta.kind.family === 'image'))
 
+  // Videos only go one way today (to GIF), so a drop of nothing but videos opens that workbench straight away.
+  const videoSources = items.filter((i): i is Item & { meta: FileMeta } => i.meta?.kind.family === 'video')
+  const onlyVideos = items.length > 0 && items.every((i) => i.meta?.kind.family === 'video')
+  const showGif = !showPdf && videoSources.length > 0 && !!caps?.videoDecode && (gifMode || tool?.engine === 'video-gif' || onlyVideos)
+
   // ---- planning -----------------------------------------------------------------------------------------------------
   const groups = useMemo<Group[]>(() => (caps ? planGroups(items.filter((i) => i.meta).map((i) => ({ id: i.id, meta: i.meta! })), caps) : []), [items, caps])
 
@@ -125,7 +133,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
 
   // ---- running ------------------------------------------------------------------------------------------------------
   const run = useCallback((id: string, file: File, meta: FileMeta, choice: Choice) => {
-    const to: OutputFormat = choice === 'auto' ? recommendFor(meta, capsRef.current ?? { webpEncode: true }) : choice
+    const to: OutputFormat = choice === 'auto' ? recommendFor(meta, capsRef.current ?? { webpEncode: true, videoDecode: false }) : choice
     const edit = itemsRef.current.find((x) => x.id === id)?.edit
     const token = (runs.current.get(id) ?? 0) + 1
     runs.current.set(id, token)
@@ -207,7 +215,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
     setChosen((c) => ({ ...c, [g.id]: to }))
     for (const i of items) if (i.meta && groupId(i.meta.kind) === g.id && i.job) run(i.id, i.file, i.meta, to)
   }
-  const pick = (g: Group, a: Action) => { if (a.to) setChosen((c) => ({ ...c, [g.id]: a.to as Choice })) }
+  const pick = (g: Group, a: Action) => { if (a.bench === 'gif') setGifMode(true); else if (a.to) setChosen((c) => ({ ...c, [g.id]: a.to as Choice })) }
   const change = (g: Group) => {
     setChosen((c) => { const n = { ...c }; delete n[g.id]; return n })
     for (const id of g.fileIds) runs.current.set(id, (runs.current.get(id) ?? 0) + 1)
@@ -228,7 +236,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const settle = () => { if (dirty.current) rerunAll() }
   const clearAll = () => {
     urls.current.forEach((u) => URL.revokeObjectURL(u)); urls.current.clear(); runs.current.clear()
-    setItems([]); setChosen({}); setSelected(null); setPdfMode(false); setStatus('Cleared')
+    setItems([]); setChosen({}); setSelected(null); setPdfMode(false); setGifMode(false); setStatus('Cleared')
   }
   /** Keep a turn or crop for one file and convert it again with it. */
   const setEdit = (id: string, edit: Edit | undefined) => {
@@ -267,7 +275,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const stageItems = items.map(toStage)
   const warns = sel?.meta && sel.job ? warningsFor(sel.meta, sel.job.to) : []
   const empty = items.length === 0
-  const title = tool && empty ? (tool.engine === 'pdf' && !tool.from ? 'Drop your PDF here' : `Drop your ${tool.from?.length === 1 ? formatName(tool.from[0]) : 'image'} files here`) : 'Drop anything.'
+  const title = tool && empty ? (tool.engine === 'video-gif' ? 'Drop your video here' : tool.engine === 'pdf' && !tool.from ? 'Drop your PDF here' : `Drop your ${tool.from?.length === 1 ? formatName(tool.from[0]) : 'image'} files here`) : 'Drop anything.'
   const saved = before > 0 && after < before ? Math.round((1 - after / before) * 100) : 0
   const fullDims = sel && orientedDims(sel)
   const shownDims = fullDims && editedSize(fullDims[0], fullDims[1], sel?.edit)
@@ -293,7 +301,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
       {empty ? (
         <main className="empty">
           {tool && <div className="hero"><h1>{tool.h1}</h1><p>{tool.description}</p></div>}
-          <DropArea big title={title} sub={tool ? 'Your files never leave your device. Nothing is uploaded.' : 'Photos, images and PDFs: convert them, join them, split them. Video, audio and zip files are coming.'} onFiles={addFiles} heading={!tool} />
+          <DropArea big title={title} sub={tool ? 'Your files never leave your device. Nothing is uploaded.' : 'Photos, images and PDFs: convert them, join them, split them. Turn a video into a GIF. Audio and zip files are coming.'} onFiles={addFiles} heading={!tool} />
           <History recs={recent} onAgain={reconvert} onRemove={dropRecent} onClear={wipeRecent} note={again} />
           <section className="trio" aria-label="Why people use HereYouGo">
             <div className="card"><h2>Never uploaded</h2><p>Your files never leave your device. They aren&rsquo;t sent to us or anyone else.</p></div>
@@ -304,6 +312,8 @@ export function Hub({ tool }: { tool?: ToolDef }) {
         </main>
       ) : showPdf ? (
         <Suspense fallback={<main className="bench"><p className="loading"><span className="spin" aria-hidden="true" /> Getting ready…</p></main>}><PdfBench sources={pdfSources} pool={pool.current} initial={tool?.action} skipped={items.filter((i) => i.meta && !pdfSources.includes(i as never)).length} onAdd={addFiles} onRemove={remove} onBack={pdfMode && !items.some((i) => i.meta?.kind.family === 'pdf') && tool?.engine !== 'pdf' ? () => setPdfMode(false) : undefined} /></Suspense>
+      ) : showGif ? (
+        <Suspense fallback={<main className="bench"><p className="loading"><span className="spin" aria-hidden="true" /> Getting ready…</p></main>}><GifBench sources={videoSources} skipped={items.filter((i) => i.meta && i.meta.kind.family !== 'video').length} onAdd={addFiles} onRemove={remove} onBack={gifMode && !onlyVideos && tool?.engine !== 'video-gif' ? () => setGifMode(false) : undefined} /></Suspense>
       ) : (
         <main className="bench">
           <div className="bench-grid">

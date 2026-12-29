@@ -4,7 +4,7 @@ import { FORMATS, type ImageFormat, type OutputFormat } from './image-convert/fo
 
 export type ToolGroup = 'images' | 'pdf' | 'audio-video' | 'archives' | 'ai'
 export type PdfAction = 'merge' | 'pages' | 'split' | 'images' | 'jpg' | 'smaller'
-export type Engine = 'image-convert' | 'pdf'
+export type Engine = 'image-convert' | 'pdf' | 'video-gif'
 
 export interface ToolDef {
   slug: string
@@ -70,6 +70,15 @@ function pdfTools(): ToolDef[] {
   ]
 }
 
+function gifTools(): ToolDef[] {
+  const t = (slug: string, name: string, noun: string): ToolDef => ({
+    slug, title: `${name} to GIF Converter: Free, Private, No Upload`, h1: `${name} to GIF`,
+    description: `Turn ${noun} into a GIF in your browser. Choose the moment, size and quality. Your files never leave your device: no upload, no account, no limits.`,
+    group: 'audio-video', status: 'live', engine: 'video-gif',
+  })
+  return [t('mp4-to-gif', 'MP4', 'an MP4 video'), t('mov-to-gif', 'MOV', 'a MOV video'), t('webm-to-gif', 'WebM', 'a WebM video'), t('video-to-gif', 'Video', 'any video')]
+}
+
 export const TOOLS: ToolDef[] = [
   pair('heic', 'jpeg', {
     note: 'Works for iPhone photos. Safari converts natively; other browsers load a small HEIC decoder on first use.',
@@ -93,9 +102,9 @@ export const TOOLS: ToolDef[] = [
     from: ['heic', 'webp', 'avif', 'png', 'jpeg', 'gif', 'bmp'],
   },
   ...pdfTools(),
+  ...gifTools(),
   // Planned: listed on the home page, no page generated yet (docs/engine-audit-spec.md section 8).
   { slug: 'mp4-to-mp3', title: 'MP4 to MP3', h1: 'MP4 to MP3', description: 'Extract audio from video.', group: 'audio-video', status: 'soon' },
-  { slug: 'mp4-to-gif', title: 'MP4 to GIF', h1: 'MP4 to GIF', description: 'Turn a video clip into a GIF.', group: 'audio-video', status: 'soon' },
   { slug: 'open-archive', title: 'Open ZIP, RAR, 7z', h1: 'Open ZIP, RAR, 7z', description: 'Browse and extract archives.', group: 'archives', status: 'soon' },
   { slug: 'remove-background', title: 'Remove background', h1: 'Remove background', description: 'AI cutout on your device.', group: 'ai', status: 'soon' },
 ]

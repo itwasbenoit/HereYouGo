@@ -12,7 +12,7 @@ const TrayIcon = ({ size }: { size: number }) => (
 )
 export { TrayIcon }
 
-const LIVE = [...INPUTS.map((f) => FORMATS[f].label), 'PDF']
+const LIVE = [...INPUTS.map((f) => FORMATS[f].label), 'PDF', 'MP4', 'MOV', 'WebM']
 
 /** Open the file chooser. Chromium's own picker says "Open"; the <input> fallback is labelled "Upload" by the browser. */
 export async function chooseFiles(input: HTMLInputElement | null, onFiles: (f: File[]) => void) {

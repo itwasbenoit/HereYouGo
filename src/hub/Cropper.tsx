@@ -21,8 +21,8 @@ const toCrop = (b: Box, W: number, H: number): Crop => ({ x: b.x / W, y: b.y / H
  * Drag the box or its handles. Tap a shape to lock the ratio. Arrow keys nudge, + and - resize.
  * Changes are passed on once the box has been still for a moment, never while it is being dragged.
  */
-export function Cropper({ src, width, height, edit, busy, onChange }: {
-  src: string; width: number; height: number; edit?: Edit; busy?: boolean; onChange: (e: Edit | undefined) => void
+export function Cropper({ src, media, width, height, edit, busy, onChange }: {
+  src?: string; /** something else to crop, e.g. a playing video. It gets the style that turns it. */ media?: (style: React.CSSProperties) => React.ReactNode; width: number; height: number; edit?: Edit; busy?: boolean; onChange: (e: Edit | undefined) => void
 }) {
   const [turn, setTurn] = useState<Turn>(edit?.rotate ?? 0)
   const [W, H] = turnedSize(width, height, turn)
@@ -110,7 +110,7 @@ export function Cropper({ src, width, height, edit, busy, onChange }: {
     <div className="cropper">
       <div className="crop-wrap">
         <div ref={stage} className="crop-stage" style={{ aspectRatio: String(A), width: `min(100%, calc(min(48vh, 460px) * ${A}))` }}>
-          <img src={src} alt="" draggable={false} style={imgStyle} />
+          {media ? media(imgStyle) : <img src={src} alt="" draggable={false} style={imgStyle} />}
           <div ref={boxEl} className={`crop-box${active ? ' on' : ''}`} tabIndex={0} role="group" aria-label={`Crop area, ${px(box.w)} by ${px(box.h)} pixels. Arrow keys move it, plus and minus resize it.`}
             style={{ left: pct(box.x, W), top: pct(box.y, H), width: pct(box.w, W), height: pct(box.h, H) }}
             onPointerDown={begin('move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onKeyDown={keys}>

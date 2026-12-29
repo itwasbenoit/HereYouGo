@@ -1,10 +1,10 @@
 // The planner: what can we offer for what the person dropped, given what THIS browser can do?
-// Pure function. Only 'image-convert' actions run today; the rest are listed honestly as "soon".
+// Pure function. Image, PDF and video-to-GIF actions run today; the rest are listed honestly as "soon".
 import type { OutputFormat } from '../tools/image-convert/formats.ts'
 import { formatName, groupLabel, kindKey, type Kind } from './kinds.ts'
 import type { FileMeta } from './metadata.ts'
 
-export interface Capabilities { webpEncode: boolean }
+export interface Capabilities { webpEncode: boolean; /** can this browser decode video frames (WebCodecs)? */ videoDecode: boolean }
 
 export type Tone = 'orange' | 'blue' | 'green' | 'purple' | 'pink' | 'slate' | 'rust' | 'teal'
 export type ActionStatus = 'ready' | 'unavailable' | 'soon'
@@ -22,6 +22,8 @@ export interface Action {
   recommended?: boolean
   /** set when status is 'ready' and the image engine can run it. 'auto' = the best target for each file */
   to?: OutputFormat | 'auto'
+  /** set when the action opens its own workbench instead of converting in place */
+  bench?: 'gif'
 }
 
 export interface Group {
@@ -93,14 +95,22 @@ function imageActions(formats: string[], metas: FileMeta[], caps: Capabilities):
   return actions
 }
 
+const GIF_ABOUT = 'Pick the moment, the size and the quality. Plays everywhere'
+const gifAction = (kind: Kind, caps: Capabilities): Action => ({
+  id: 'video:gif', eyebrow: `${formatName(kind.format)} to`, title: 'GIF', tone: 'pink', bench: 'gif',
+  headline: caps.videoDecode ? 'Short animation' : 'Not in this browser',
+  detail: caps.videoDecode ? GIF_ABOUT : "Your browser can't read video files. Try Chrome, Edge or Safari",
+  status: caps.videoDecode ? 'ready' : 'unavailable', recommended: caps.videoDecode,
+})
+
 const soon = (id: string, eyebrow: string, title: string, headline: string, detail: string, tone: Tone): Action => ({ id, eyebrow, title, headline, detail, status: 'soon', tone })
 
 function actionsFor(kind: Kind, formats: string[], metas: FileMeta[], caps: Capabilities): Action[] {
   switch (kind.family) {
     case 'image': return imageActions(formats, metas, caps)
     case 'video': return [
+      gifAction(kind, caps),
       soon('video:mp3', `${formatName(kind.format)} to`, 'MP3', 'Just the audio', 'Coming soon', 'teal'),
-      soon('video:gif', `${formatName(kind.format)} to`, 'GIF', 'Short animation', 'Coming soon', 'pink'),
     ]
     case 'audio': return [soon('audio:mp3', `${formatName(kind.format)} to`, 'MP3', 'Plays everywhere', 'Coming soon', 'teal')]
     case 'archive': return [soon('archive:open', `${formatName(kind.format)}`, 'Open', 'See what is inside', 'Take out only what you need. Coming soon', 'purple')]

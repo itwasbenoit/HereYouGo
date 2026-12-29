@@ -58,12 +58,16 @@ export function uniqueNames(names: string[]): string[] {
 /** Formats we can read AND do something useful with today. The file picker offers exactly these. */
 export const INPUTS: ImageFormat[] = ['heic', 'jpeg', 'png', 'webp', 'avif', 'gif', 'bmp']
 
+/** Video files we can turn into GIFs. Listed by type and extension: some systems give .mov or .mkv no type. */
+export const VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska']
+export const VIDEO_EXTS = ['.mp4', '.m4v', '.mov', '.webm', '.mkv']
+
 /** Value for <input accept>. HEIC is listed explicitly, by type and extension, because some systems do not know its type. */
 export const acceptAttr = () =>
-  [...INPUTS.flatMap((f) => [FORMATS[f].mime, `.${FORMATS[f].ext}`]), 'image/heif', '.heif', '.jpeg', 'application/pdf', '.pdf'].join(',')
+  [...INPUTS.flatMap((f) => [FORMATS[f].mime, `.${FORMATS[f].ext}`]), 'image/heif', '.heif', '.jpeg', 'application/pdf', '.pdf', ...VIDEO_TYPES, ...VIDEO_EXTS].join(',')
 
 /** Same list in the shape showOpenFilePicker wants. */
 export const pickerTypes = () => [{
-  description: 'Photos, images and PDFs',
-  accept: Object.fromEntries([...INPUTS.map((f) => [FORMATS[f].mime, [`.${FORMATS[f].ext}`, ...(f === 'jpeg' ? ['.jpeg'] : []), ...(f === 'heic' ? ['.heif'] : [])]]), ['image/heif', ['.heif']], ['application/pdf', ['.pdf']]]) as Record<string, string[]>,
+  description: 'Photos, images, PDFs and videos',
+  accept: Object.fromEntries([...INPUTS.map((f) => [FORMATS[f].mime, [`.${FORMATS[f].ext}`, ...(f === 'jpeg' ? ['.jpeg'] : []), ...(f === 'heic' ? ['.heif'] : [])]]), ['image/heif', ['.heif']], ['application/pdf', ['.pdf']], ...VIDEO_TYPES.map((t) => [t, VIDEO_EXTS])]) as Record<string, string[]>,
 }]

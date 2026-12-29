@@ -9,5 +9,7 @@ export async function probeCaps(): Promise<Capabilities> {
     const blob = await canvas.convertToBlob({ type: 'image/webp' })
     webpEncode = blob.type === 'image/webp' // Safari answers with a PNG
   } catch { /* no OffscreenCanvas encode support */ }
-  return { webpEncode }
+  // Video frames come from WebCodecs; Safari 16.4+, Chrome 94+, Firefox 130+ have it.
+  const videoDecode = typeof VideoDecoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
+  return { webpEncode, videoDecode }
 }

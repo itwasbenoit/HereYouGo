@@ -8,7 +8,7 @@ No uploads. No accounts. No limits. No watermarks.
 
 ## Status
 
-Early build. Drop anything: files are detected, grouped and offered the right actions for what your browser can do. The image converter (HEIC, WebP, AVIF, PNG, JPG, GIF, BMP to JPG, PNG or WebP) is live; the rest is listed as coming soon. Research and the verified engine audit live in `docs/`:
+Early build. Drop anything: files are detected, grouped and offered the right actions for what your browser can do. The image converter (HEIC, WebP, AVIF, PNG, JPG, GIF, BMP to JPG, PNG or WebP), the PDF tools and video to GIF (trim, crop, turn, size, frame rate, colours, detail, speed) are live; the rest is listed as coming soon. Research and the verified engine audit live in `docs/`:
 
 - `docs/research-top10.md` — the feature set: the top 10 converters and tools, ranked by demand and feasibility, plus archives.
 - `docs/engine-audit-spec.md` — the engine audit: every library and model checked for 2026 maintenance, size, browser support and license, with a primary engine chosen per feature and the build order for v1.

@@ -9,7 +9,20 @@ const file = (id: string, bytes: Uint8Array, extra = {}): PlanFile => ({ id, met
 const heic = b(0, 0, 0, 0x18, 'ftypheic')
 const mp4 = b(0, 0, 0, 0x18, 'ftypisom')
 const pdf = b('%PDF-1.7')
-const caps = { webpEncode: true }
+const caps = { webpEncode: true, videoDecode: true }
+
+describe('video actions', () => {
+  it('offers GIF as the ready, recommended action for a video', () => {
+    const [g] = planGroups([file('v', mp4)], caps)
+    const gif = g.actions.find((a) => a.id === 'video:gif')!
+    expect(gif.status).toBe('ready'); expect(gif.bench).toBe('gif'); expect(gif.recommended).toBe(true)
+    expect(g.actions.find((a) => a.id === 'video:mp3')?.status).toBe('soon')
+  })
+  it('says so plainly when this browser cannot read video', () => {
+    const gif = planGroups([file('v', mp4)], { ...caps, videoDecode: false })[0].actions.find((a) => a.id === 'video:gif')!
+    expect(gif.status).toBe('unavailable'); expect(gif.recommended).toBeFalsy()
+  })
+})
 
 describe('detectKind', () => {
   it('knows the common families', () => {
@@ -73,11 +86,11 @@ describe('planGroups', () => {
   it('recommends per file', () => {
     expect(recommendFor({ kind: detectKind(heic) }, caps)).toBe('jpeg')
     expect(recommendFor({ kind: detectKind(b('GIF89a')), animated: true }, caps)).toBe('png')
-    expect(recommendFor({ kind: detectKind(b(0xff, 0xd8, 0xff)) }, { webpEncode: false })).toBe('jpeg')
+    expect(recommendFor({ kind: detectKind(b(0xff, 0xd8, 0xff)) }, { webpEncode: false, videoDecode: true })).toBe('jpeg')
   })
   it('marks WebP unavailable and moves the recommendation when the browser cannot write it', () => {
     const jpg = file('x', b(0xff, 0xd8, 0xff, 0xe0))
-    const g = planGroups([jpg], { webpEncode: false })
+    const g = planGroups([jpg], { webpEncode: false, videoDecode: true })
     expect(g[0].actions.find((a) => a.to === 'webp')?.status).toBe('unavailable')
     expect(g[0].actions.find((a) => a.recommended)?.to).toBe('jpeg')
   })

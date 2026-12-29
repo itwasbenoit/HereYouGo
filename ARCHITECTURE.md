@@ -23,6 +23,11 @@ Same flow as images: any PDF in a drop (or pictures sent via "Put these pictures
 `ops.ts` is pure pdf-lib (merge, pick/reorder/turn pages, ranges, page placement; unit-tested). `compress.ts` squeezes the pictures inside a PDF (JPEG, and large RGB/grey Flate ones) with the browser's canvas and swaps them in place, so text stays sharp and searchable; it is the Quality slider in Adjust whenever the output is a PDF (Pages or Join), live like photo quality, and the stats tile shows before → after. It does not yet aim for a target size, rasterise scans, or touch fonts. `render.ts` is PDF.js (page thumbnails, page to picture, finding embedded pictures). PDF.js assets (wasm, fonts, cmaps) are copied to `public/pdfjs` so CSP `connect-src 'self'` still holds. Pictures going into a PDF pass through the image pool first so EXIF turns are applied.
 Tool URLs (`/merge-pdf/`, `/split-pdf/`, ...) are the same bench with `tool.action` preselected.
 
+## Video to GIF (src/hub/GifBench.tsx, src/tools/video-gif)
+A drop of only videos (or a `/mp4-to-gif/`-style tool page, or the GIF chip) opens `GifBench`, lazy-loaded. Choices are settings (`settings.ts`: trim, width, frame rate, colours, detail, dither, speed, repeat; width capped at 720 px) and three one-tap presets. Editing is the same screen as for photos: the photo `Cropper` wraps the playing video (shape, turn, reset under it), and its turn and crop (`settings.edit`) go straight to Mediabunny's `rotation` and `crop` sink options, so the width is measured against the cropped picture. Any change re-renders after 500 ms in a fresh worker (`runner.ts`), and a newer change ends the older worker.
+The pipeline (`render.ts`): Mediabunny decodes frames with the browser's WebCodecs decoder (colours match a normal player, rotation applied, no codec to ship) -> pass 1 builds one palette for the whole clip from ~24 frames (`quantize.ts`: median cut over a 6-bit histogram plus k-means rounds) -> pass 2 maps each frame (4x4 ordered dither, same pattern every frame) and `gif.ts` writes only the rectangle that changed, with an unchanged-pixel slot and a tolerance ("Detail"). Identical frames just lengthen the previous one; delays are never under 2 cs because viewers treat less as 10.
+Needs `VideoDecoder` (Chrome, Edge, Safari 16.4+, Firefox 130+); the planner shows the action as unavailable otherwise. A video the browser cannot decode (e.g. HEVC on some Chromium builds) is reported in plain words. Why this and not ffmpeg.wasm: `docs/spikes/video-to-gif/RESULTS.md`. ffmpeg.wasm remains the planned "best quality" and exotic-format fallback (GPL core decision pending).
+
 ## Remembering (src/lib/history.ts, prefs.ts)
 - **Preferences** (quality, size, fill colour) live in `localStorage`.
 - **Recent** keeps a small record per conversion in IndexedDB: names, formats, sizes, date, and a ~240px preview stored as raw bytes (Safari private mode cannot store Blobs). It never stores the files themselves; reconverting is cheap. Capped at 200 records, a few MB at most.
@@ -37,6 +42,7 @@ Tool URLs (`/merge-pdf/`, `/split-pdf/`, ...) are the same bench with `tool.acti
 - Heavy engines go in a worker and load their WASM lazily (see `heic-to/csp` in `convert.ts`).
 
 ## Copy rule
+No reassurance lines like "Made on your device. Nothing was uploaded." under results or buttons. Privacy is said once, in the privacy pill and its panel, and never repeated.
 Plain words for non-technical people: "your device", "nothing is uploaded". Never "this device", "local", "client-side" or "bytes" in headline copy (the exact counter lives inside the privacy panel).
 
 ## The image pipeline
@@ -51,7 +57,8 @@ Safari returns a PNG when asked for WebP; `convert.ts` turns that into an error 
 
 ## Known gaps
 - EXIF/ICC metadata is not kept in output (canvas); orientation is applied. A keep/strip choice is planned.
-- Images and PDFs run; audio/video, archives and background removal are listed as "coming soon".
+- Images, PDFs and video to GIF run; audio, archives and background removal are listed as "coming soon".
+- Video to GIF: no text overlays yet. Videos the browser cannot decode (no ffmpeg fallback yet) are refused. Every setting change re-renders the whole GIF, so very long or large clips make the live update slow. Not tested on real phone footage or in Firefox yet.
 - PDF: password-protected files are refused (no unlock yet). PDF tools run on the main thread (pdf-lib), so a very large PDF can make the page stutter. Extracted pictures are re-encoded (JPG/PNG), not the original embedded bytes.
 - Animated GIF/WebP become one still frame. SVG input is not supported (needs the main thread, not a worker).
 - No service worker yet, so no offline claim.

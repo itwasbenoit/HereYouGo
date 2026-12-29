@@ -16,7 +16,7 @@ page.on('request', (r) => reqs.push(r))
 
 await page.goto(BASE + '/')
 const accept = await page.getAttribute('.drop-hit input[type=file]', 'accept')
-assert.ok(accept.includes('.heic') && accept.includes('.pdf') && !accept.includes('mp4'), 'the picker only offers what we can work with')
+assert.ok(accept.includes('.heic') && accept.includes('.pdf') && accept.includes('.mp4') && !accept.includes('zip'), 'the picker only offers what we can work with')
 await page.setInputFiles('.drop-hit input[type=file]', ['exif.heic', 'plain.heic', 'alpha.png', 'anim.gif', 'photo.webp', 'photo.avif', 'clip.mp4'].map((f) => `${FX}/${f}`))
 await page.waitForSelector('.seg-row[aria-label=Format]')
 assert.equal((await page.$$('.files li')).length, 7, 'all files are in the strip')
