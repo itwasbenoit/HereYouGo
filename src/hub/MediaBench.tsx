@@ -1,9 +1,11 @@
+import { clock } from '../lib/names.ts'
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { download, formatBytes } from '../lib/files.ts'
 import type { FileMeta } from '../lib/metadata.ts'
 import { probeMedia, type Sink } from '../tools/media/convert.ts'
-import { runMedia, type MediaRun } from '../tools/media/runner.ts'
+import { useJobs, wakeLock } from './useJobs.ts'
+import { runMedia } from '../tools/media/runner.ts'
 import {
   BIG_RESULT, clampSettings, defaultSettings, estimateBytes, HEIGHTS, isVideoTarget, outputDims, outputName, sourceDims, STREAM_ABOVE, TARGETS,
   type Level, type MediaInfo, type MediaSettings, type Target,
@@ -17,15 +19,14 @@ import { Cropper } from './Cropper.tsx'
 import { Row, Stops } from './Fields.tsx'
 import { FileBar } from './FileBar.tsx'
 import { MediaFormat, type Pick } from './MediaFormat.tsx'
+import { BenchCrumb } from './BenchCrumb.tsx'
 import { Panel, Step } from './Panel.tsx'
 import type { StageItem } from './Stage.tsx'
 
 export interface MediaSource { id: string; file: File; meta: FileMeta }
 interface Out { url?: string; name: string; bytes: number; blob?: Blob; /** written straight to a file the person chose */ saved: boolean }
-interface Entry { info?: MediaInfo; error?: string; s?: MediaSettings; progress?: number; out?: Out; failed?: string; /** the settings `out` was made from */ madeFrom?: string }
+interface Entry { info?: MediaInfo; error?: string; s?: MediaSettings }
 
-/** 83.4 -> "1:23.4" */
-const clock = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`
 const secs = (t: number) => (t >= 60 ? `${Math.floor(t / 60)} min ${Math.round(t % 60)} s` : `${(Math.round(t * 10) / 10).toString()} s`)
 
 type Picker = (o: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<FileSystemFileHandle>
@@ -83,39 +84,27 @@ export function MediaBench({ sources, skipped, initial, gifOk, onGif, onAdd, onR
   // ---- converting -----------------------------------------------------------------------------------------------
   // Same as photos and GIFs: the result is made while you edit and shown under "Result". The one exception is a job big
   // enough that it should start when you say so (and, where the browser allows, save straight to a file you pick).
-  const run = useRef<{ id: string; go: MediaRun } | null>(null)
-  const lock = useRef<{ release: () => Promise<void> } | null>(null)
-  const urls = useRef(new Set<string>())
-  useEffect(() => () => { run.current?.go.cancel(); urls.current.forEach((u) => URL.revokeObjectURL(u)) }, [])
+  const { board, jobs } = useJobs<Out>({ release: (o) => { if (o.url) URL.revokeObjectURL(o.url) }, keepAwake: wakeLock })
+  const j = (sel && jobs[sel.id]) || {}
+  const anyBusy = Object.values(jobs).some((x) => x.progress !== undefined)
   const key = s ? JSON.stringify(s) : ''
-  const busy = e.progress !== undefined
+  const busy = j.progress !== undefined
   const estimate = info && s ? estimateBytes(info, s) : 0
   // Converting a video is slow work, so it starts when you press the button (never while you are still choosing).
   const bigOut = estimate > STREAM_ABOVE
   const canPick = typeof window !== 'undefined' && 'showSaveFilePicker' in window
 
-  const forget = (o?: Out) => { if (o?.url) { URL.revokeObjectURL(o.url); urls.current.delete(o.url) } }
-
-  const start = async (id: string, file: File, settings: MediaSettings, mediaInfo: MediaInfo, madeFrom: string, sink: Sink, name: string) => {
-    run.current?.go.cancel()
-    patch(id, { progress: 0, failed: undefined })
-    try { lock.current = (await (navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen')) ?? null } catch { lock.current = null }
-    const go = runMedia(file, settings, mediaInfo, sink, (f) => patch(id, { progress: f }))
-    run.current = { id, go }
-    try {
+  const start = (id: string, file: File, settings: MediaSettings, mediaInfo: MediaInfo, madeFrom: string, sink: Sink, name: string) =>
+    board.start(id, madeFrom, async ({ report, onCancel }) => {
+      const go = runMedia(file, settings, mediaInfo, sink, report)
+      onCancel(go.cancel)
       const r = await go.promise
-      const url = r.blob ? URL.createObjectURL(r.blob) : undefined
-      if (url) urls.current.add(url)
-      setEntries((m) => { forget(m[id]?.out); return { ...m, [id]: { ...m[id], progress: undefined, madeFrom, out: { url, blob: r.blob, bytes: r.bytes, saved: r.saved, name: sink.kind === 'file' ? sink.handle.name : name } } } })
-      setView('result')
-    } catch (err) {
-      if ((err as Error & { code?: string }).code !== 'cancelled') patch(id, { progress: undefined, failed: (err as Error).message })
-    } finally { void lock.current?.release().catch(() => {}); lock.current = null; if (run.current?.go === go) run.current = null }
-  }
+      return { url: r.blob ? URL.createObjectURL(r.blob) : undefined, blob: r.blob, bytes: r.bytes, saved: r.saved, name: sink.kind === 'file' ? sink.handle.name : name }
+    }).then(() => { if (board.fresh(id, madeFrom)) setView('result') })
 
   // On the tap. A big result is chosen as a file first, while the tap still counts, so it goes straight to disk.
   const convertNow = async () => {
-    if (!sel || !s || !info || run.current) return
+    if (!sel || !s || !info || anyBusy) return
     const name = outputName(sel.file.name, s.target)
     let sink: Sink = { kind: 'buffer' }
     const picker = (window as unknown as { showSaveFilePicker?: Picker }).showSaveFilePicker
@@ -127,7 +116,7 @@ export function MediaBench({ sources, skipped, initial, gifOk, onGif, onAdd, onR
     }
     void start(sel.id, sel.file, s, info, key, sink, name)
   }
-  const cancel = () => run.current?.go.cancel()
+  const cancel = () => board.cancel()
 
   const change = (p: Partial<MediaSettings>) => {
     if (!sel || !info || !s) return
@@ -141,8 +130,8 @@ export function MediaBench({ sources, skipped, initial, gifOk, onGif, onAdd, onR
   }
 
   // ---- numbers for the panel ------------------------------------------------------------------------------------
-  const out = e.out
-  const stale = !!out && e.madeFrom !== key
+  const out = j.out
+  const stale = !!out && j.madeFrom !== key
   const video = !!s && isVideoTarget(s.target)
   const dims = info && s && video ? outputDims(info, s) : undefined
   const edited = !!s && isEdited(s.edit)
@@ -152,7 +141,7 @@ export function MediaBench({ sources, skipped, initial, gifOk, onGif, onAdd, onR
 
   const items: StageItem[] = sources.map((v) => {
     const x = entries[v.id]
-    return { id: v.id, name: v.file.name, size: v.file.size, meta: v.meta, preview: posters[v.id] ? ({ url: posters[v.id] } as StageItem['preview']) : undefined, status: x?.progress !== undefined ? 'working' : x?.out && x.madeFrom === JSON.stringify(x.s) ? 'done' : x?.failed ? 'error' : 'idle' }
+    return { id: v.id, name: v.file.name, size: v.file.size, meta: v.meta, preview: posters[v.id] ? ({ url: posters[v.id] } as StageItem['preview']) : undefined, status: jobs[v.id]?.progress !== undefined ? 'working' : board.fresh(v.id, JSON.stringify(x?.s)) ? 'done' : jobs[v.id]?.failed ? 'error' : 'idle' }
   })
 
   const isVideoFile = !!info?.video
@@ -189,8 +178,6 @@ export function MediaBench({ sources, skipped, initial, gifOk, onGif, onAdd, onR
             </div>
           ) : undefined}
           extra={<>
-            {skipped > 0 && <p className="stage-note">{skipped} {skipped === 1 ? 'file was' : 'files were'} left out: only videos and sound go here.</p>}
-            {onBack && <button type="button" className="link solo stage-note" onClick={onBack}>← Back</button>}
           </>}
         />
       }
@@ -203,10 +190,10 @@ export function MediaBench({ sources, skipped, initial, gifOk, onGif, onAdd, onR
             : showingResult && out.saved ? <div className="nopreview"><b>Saved</b><span>{out.name} is on your device ({formatBytes(out.bytes)}).</span></div>
             : showingResult ? media(out.url, `Result: ${out.name}`)
             : media(src, `Preview of ${sel.file.name}`, keepInside)}
-          {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />Converting… {Math.round((e.progress ?? 0) * 100)}%</div>}
+          {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />Converting… {Math.round((j.progress ?? 0) * 100)}%</div>}
         </div>
       )}
-      {e.failed && <p className="warn-note" role="alert">{e.failed}</p>}
+      {j.failed && <p className="warn-note" role="alert">{j.failed}</p>}
     </StageFrame>
   )
 
@@ -215,10 +202,11 @@ export function MediaBench({ sources, skipped, initial, gifOk, onGif, onAdd, onR
     !canPick && bigOut && estimate > BIG_RESULT ? `The ${targetLabel} will be about ${formatBytes(estimate)}. This browser keeps it in memory while it works, so it may fail on a phone or a small computer. Chrome and Edge can save straight to disk, or you can make it smaller first.`
     : s.level === 'keep' && isVideoTarget(s.target) && (s.start > 0.001 || s.end < info.duration - 0.001) ? 'With "Keep" the video is cut at the nearest key moment, so it can start a little early. Pick another quality to cut exactly.'
     : undefined)
-  const working = busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Converting… {Math.round((e.progress ?? 0) * 100)}%</span> : null
+  const working = busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Converting… {Math.round((j.progress ?? 0) * 100)}%</span> : null
 
   return (
     <main className="bench">
+      <BenchCrumb onBack={onBack} skipped={skipped} />
       <p className="sr-only" aria-live="polite">{busy ? 'Converting' : out && !stale ? `${targetLabel} ready, ${formatBytes(out.bytes)}` : ''}</p>
       <div className="bench-grid">
         <div className="stage-col">

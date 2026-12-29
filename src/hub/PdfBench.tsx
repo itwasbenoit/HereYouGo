@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { download, formatBytes, zipFiles } from '../lib/files.ts'
 import type { PdfAction as PdfAct } from '../tools/registry.ts'
 import { formatName } from '../lib/kinds.ts'
+import { baseName, pad } from '../lib/names.ts'
 import type { FileMeta } from '../lib/metadata.ts'
 import type { ConvertPool } from '../tools/image-convert/runner.ts'
 import { addTurn, type Turn } from '../tools/image-convert/edit.ts'
 import { shrinkPdf } from '../tools/pdf/compress.ts'
+import { PAGE_FITS, pictureForPdf } from '../tools/pdf/pictures.ts'
 import { cutsEvery, groupsFromCuts, loadPdf, mergeParts, pagesLabel, paperName, parseRanges, pickPages, type PageFit, type PageRef, type Part } from '../tools/pdf/ops.ts'
 import { canvasToBlob, drawPage, findImages, openPdf, pageSize, type Found, type PdfInfo } from '../tools/pdf/render.ts'
 import { formatTone, FormatPill, IconButton, Segmented, SizeChange, Slider } from '../ui/index.ts'
@@ -13,15 +15,16 @@ import { Stat, Stats, StageFrame, ToolGroup } from '../ui/Stage.tsx'
 import { DownloadBar } from './DownloadBar.tsx'
 import { FileBar } from './FileBar.tsx'
 import type { StageItem } from './Stage.tsx'
+import { BenchCrumb } from './BenchCrumb.tsx'
 import { Step, Panel } from './Panel.tsx'
 import { QUALITY_MARKS } from './Fields.tsx'
-import { CanvasView, moved, PageThumb, useReorder } from './PdfPages.tsx'
+import { CanvasView, PageThumb } from './PdfPages.tsx'
+import { moved, useReorder } from './reorder.ts'
 
 export interface PdfSource { id: string; file: File; meta: FileMeta }
 type Info = { status: 'loading' } | { status: 'ready'; info: PdfInfo } | { status: 'error'; message: string }
 
-const base = (name: string) => name.replace(/\.[^./\\]+$/, '') || 'file'
-const pad = (n: number, of: number) => String(n).padStart(String(of).length, '0')
+const base = (name: string) => baseName(name)
 const TONES = ['blue', 'orange', 'green', 'purple', 'pink', 'teal']
 /** What you are looking at (the switcher on the stage) and what you get out (a real format). */
 type View = 'pages' | 'split' | 'pictures'
@@ -31,9 +34,9 @@ const START: Record<PdfAct, [View, Out]> = { merge: ['pages', 'pdf'], pages: ['p
 const DPI_MARKS = [{ v: 72, label: '72' }, { v: 150, label: '150' }, { v: 220, label: '220' }, { v: 300, label: '300' }]
 const MIME = { jpeg: 'image/jpeg', png: 'image/png' } as const
 
-export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove, onBack }: {
+export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
   sources: PdfSource[]; pool: ConvertPool; initial?: PdfAct; skipped: number
-  onAdd: (files: File[]) => void; onRemove: (id: string) => void; onBack?: () => void
+  onAdd: (files: File[]) => void; onRemove: (id: string) => void
 }) {
   const pdfs = sources.filter((s) => s.meta.kind.family === 'pdf')
   const pics = sources.length - pdfs.length
@@ -184,9 +187,7 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove, onB
       for (const s of ordered) {
         if (s.meta.kind.family === 'pdf') parts.push({ kind: 'pdf', bytes: await bytesOf(s.file) })
         else {
-          const to = s.meta.alpha ? 'png' : 'jpeg' // the page is turned the right way up here, which a raw JPG embed would not do
-          const r = await pool.run(s.file, { to, quality: 0.92, background: '#ffffff', maxEdge: 0 })
-          parts.push({ kind: 'image', bytes: new Uint8Array(await r.blob.arrayBuffer()), format: to })
+          parts.push(await pictureForPdf(pool, s.file, { alpha: s.meta.alpha })) // turned the right way up first, which a raw JPG embed would not do
         }
       }
       out = await mergeParts(parts, fit)
@@ -283,8 +284,6 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove, onB
     onSelect: (id: string) => { if (needsOne && sources.find((x) => x.id === id)?.meta.kind.family === 'pdf') { setSelId(id); setMarked([]) } },
     onRemove, onAdd,
     extra: <>
-      {skipped > 0 && <p className="stage-note">{skipped} {skipped === 1 ? 'file was' : 'files were'} left out: only PDFs and pictures go here.</p>}
-      {onBack && <button type="button" className="link solo stage-note" onClick={onBack}>← Back to converting pictures</button>}
     </>,
   }
   const one = (_title: string, body: React.ReactNode) => <StageFrame top={<FileBar {...barProps} title={stageTitle} stats={stageStats} aside={switcher || undefined} />}>{body}</StageFrame>
@@ -406,6 +405,7 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove, onB
 
   return (
     <main className="bench">
+      <BenchCrumb skipped={skipped} />
       <p className="sr-only" aria-live="polite">{busy || said || error}</p>
       <div className="bench-grid">
         <div className="stage-col">
@@ -429,7 +429,7 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove, onB
               <div className="adj">
                 {act === 'merge' && pics > 0 && (
                   <div className="fld"><span className="fld-row"><span>Page size</span></span>
-                    <Segmented label="Page size" options={[{ value: 'image', label: 'Fit picture' }, { value: 'a4', label: 'A4' }, { value: 'letter', label: 'Letter' }]} value={fit} onChange={setFit} /></div>
+                    <Segmented label="Page size" options={PAGE_FITS} value={fit} onChange={setFit} /></div>
                 )}
                 {splitting && (
                   <div className="fld"><span className="fld-row"><span>Pages</span></span>

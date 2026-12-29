@@ -11,20 +11,6 @@ const mp4 = b(0, 0, 0, 0x18, 'ftypisom')
 const pdf = b('%PDF-1.7')
 const caps = { webpEncode: true, videoDecode: true }
 
-describe('video actions', () => {
-  it('offers GIF as the ready, recommended action for a video', () => {
-    const [g] = planGroups([file('v', mp4)], caps)
-    const gif = g.actions.find((a) => a.id === 'video:gif')!
-    expect(gif.status).toBe('ready'); expect(gif.bench).toBe('gif'); expect(gif.recommended).toBe(true)
-    expect(g.actions.find((a) => a.id === 'video:audio')?.status).toBe('ready')
-    expect(g.actions.find((a) => a.id === 'video:mp4')?.media?.target).toBe('mp4')
-  })
-  it('says so plainly when this browser cannot read video', () => {
-    const gif = planGroups([file('v', mp4)], { ...caps, videoDecode: false })[0].actions.find((a) => a.id === 'video:gif')!
-    expect(gif.status).toBe('unavailable'); expect(gif.recommended).toBeFalsy()
-  })
-})
-
 describe('detectKind', () => {
   it('knows the common families', () => {
     expect(detectKind(pdf)).toEqual({ family: 'pdf', format: 'pdf' })
@@ -66,6 +52,7 @@ describe('planGroups', () => {
     expect(heicActions.find((a) => a.recommended)?.to).toBe('jpeg')
     expect(heicActions.filter((a) => a.recommended)).toHaveLength(1)
     expect(g[1].actions).toEqual([]) // PDFs have their own workbench
+    expect(g[2].actions).toEqual([]) // so do video and sound
   })
   it('offers every output format as a smaller version of itself', () => {
     const jpg = file('x', b(0xff, 0xd8, 0xff, 0xe0))
@@ -83,6 +70,14 @@ describe('planGroups', () => {
     const auto = g[0].actions.find((a) => a.to === 'auto')
     expect(auto?.recommended).toBe(true)
     expect(g[0].actions.filter((a) => a.recommended)).toHaveLength(1)
+  })
+  it('offers PDF for any pictures, and GIF only when there are two or more', () => {
+    const jpg = (id: string) => file(id, b(0xff, 0xd8, 0xff, 0xe0))
+    const one = planGroups([jpg('a')], caps)[0].actions, two = planGroups([jpg('a'), jpg('b')], caps)[0].actions
+    expect(one.find((a) => a.combine === 'pdf')?.status).toBe('ready')
+    expect(one.find((a) => a.combine === 'gif')?.status).toBe('unavailable')
+    expect(two.find((a) => a.combine === 'gif')?.status).toBe('ready')
+    expect(two.filter((a) => a.combine).every((a) => !a.to && !a.recommended)).toBe(true)
   })
   it('recommends per file', () => {
     expect(recommendFor({ kind: detectKind(heic) }, caps)).toBe('jpeg')

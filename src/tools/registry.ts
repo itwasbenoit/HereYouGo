@@ -23,6 +23,8 @@ export interface ToolDef {
   from?: ImageFormat[]
   to?: OutputFormat
   note?: string
+  /** image tools: put all the pictures in ONE file (they start on the photo workbench with this format picked) */
+  combine?: 'pdf' | 'gif'
   /** pdf tools: which action starts as soon as files arrive */
   action?: PdfAction
   /** media tools: what starts selected once a file arrives */
@@ -64,15 +66,24 @@ function pdfTools(): ToolDef[] {
     ({ slug, title, h1, description: `${description} In your browser. ${PRIVATE}`, group: 'pdf', status: 'live', engine: 'pdf', action, ...extra })
   return [
     t('merge-pdf', 'Merge PDF: Combine PDF Files. Free, Private', 'Merge PDF', 'Combine PDF files into one, in the order you want.', 'merge'),
-    t('images-to-pdf', 'Images to PDF: JPG, PNG, HEIC to PDF. Private', 'Images to PDF', 'Turn photos and images into one PDF.', 'merge', { from: ['jpeg', 'png', 'webp', 'heic', 'avif', 'gif', 'bmp'] }),
-    t('jpg-to-pdf', 'JPG to PDF Converter: Free, Private, No Upload', 'JPG to PDF', 'Turn JPG photos into a PDF.', 'merge', { from: ['jpeg'] }),
-    t('png-to-pdf', 'PNG to PDF Converter: Free, Private, No Upload', 'PNG to PDF', 'Turn PNG images into a PDF.', 'merge', { from: ['png'] }),
+    t('images-to-pdf', 'Images to PDF: JPG, PNG, HEIC to PDF. Private', 'Images to PDF', 'Turn photos and images into one PDF.', 'merge', { from: ['jpeg', 'png', 'webp', 'heic', 'avif', 'gif', 'bmp'], engine: 'image-convert', combine: 'pdf' }),
+    t('jpg-to-pdf', 'JPG to PDF Converter: Free, Private, No Upload', 'JPG to PDF', 'Turn JPG photos into a PDF.', 'merge', { from: ['jpeg'], engine: 'image-convert', combine: 'pdf' }),
+    t('png-to-pdf', 'PNG to PDF Converter: Free, Private, No Upload', 'PNG to PDF', 'Turn PNG images into a PDF.', 'merge', { from: ['png'], engine: 'image-convert', combine: 'pdf' }),
     t('compress-pdf', 'Compress PDF: Make a PDF Smaller. Free, Private', 'Compress PDF', 'Make a PDF smaller by squeezing the pictures inside it.', 'smaller'),
     t('organize-pdf', 'Reorder, Rotate and Delete PDF Pages. Private', 'Reorder PDF pages', 'See every page, then reorder, turn or delete them.', 'pages'),
     t('split-pdf', 'Split PDF: By Page Range or Every N Pages. Private', 'Split PDF', 'Cut a PDF into parts by page range.', 'split'),
     t('extract-pdf-images', 'Extract Images from PDF: Free, Private', 'Extract images from PDF', 'Save every picture inside a PDF as a file.', 'images'),
     t('pdf-to-jpg', 'PDF to JPG Converter: Free, Private, No Upload', 'PDF to JPG', 'Turn every page of a PDF into a JPG.', 'jpg'),
   ]
+}
+
+function slideshowTools(): ToolDef[] {
+  const t = (slug: string, name: string, from: ToolDef['from']): ToolDef => ({
+    slug, title: `${name} to GIF: Make an Animated GIF. Free, Private`, h1: `${name} to GIF`,
+    description: `Put several ${name === 'Images' ? 'pictures' : `${name} files`} in one animated GIF. In your browser. ${PRIVATE}`,
+    group: 'images', status: 'live', engine: 'image-convert', combine: 'gif', from,
+  })
+  return [t('images-to-gif', 'Images', ['jpeg', 'png', 'webp', 'heic', 'avif', 'gif', 'bmp']), t('jpg-to-gif', 'JPG', ['jpeg']), t('png-to-gif', 'PNG', ['png'])]
 }
 
 function gifTools(): ToolDef[] {
@@ -121,6 +132,7 @@ export const TOOLS: ToolDef[] = [
     from: ['heic', 'webp', 'avif', 'png', 'jpeg', 'gif', 'bmp'],
   },
   ...pdfTools(),
+  ...slideshowTools(),
   ...gifTools(),
   ...mediaTools(),
   // Planned: listed on the home page, no page generated yet (docs/engine-audit-spec.md section 8).

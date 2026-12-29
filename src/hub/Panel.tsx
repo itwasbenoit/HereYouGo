@@ -1,6 +1,4 @@
 import { useId, useState, type ReactNode } from 'react'
-import { ChipDeck } from './ChipDeck.tsx'
-import type { Action, Group } from '../lib/planner.ts'
 
 /** The steps, in order: turn it into, adjust, download. */
 export function Panel({ title, sub, children }: { title?: string; sub?: string; children: ReactNode }) {
@@ -28,17 +26,4 @@ export function Step({ title, hint, children }: { title: string; hint?: ReactNod
       <div id={id} className="step-body" hidden={!open}>{children}</div>
     </section>
   )
-}
-
-export function Choose({ group, chosenLabel, showLabel, onPick, onChange }: { group: Group; chosenLabel?: string; showLabel?: boolean; onPick: (a: Action) => void; onChange: () => void }) {
-  if (chosenLabel) {
-    return (
-      <div className="picked">
-        <span className="picked-pill"><b>{chosenLabel}</b></span>
-        {showLabel && <span className="muted">{group.label}</span>}
-        <button type="button" className="link" onClick={onChange}>Change</button>
-      </div>
-    )
-  }
-  return <ChipDeck actions={group.actions} onPick={onPick} compact />
 }

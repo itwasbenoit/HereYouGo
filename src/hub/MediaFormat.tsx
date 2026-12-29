@@ -8,7 +8,7 @@ let asked: Promise<Encoders> | undefined
 
 /** The end of the panel for any video or sound: what it becomes. One row of pills, one line about the one that is on. */
 export function MediaFormat({ value, hasPicture, gifOk, audioCodec, onPick }: {
-  value: Pick; hasPicture: boolean; /** this browser can read video frames (GIF needs it) */ gifOk: boolean; audioCodec?: string | null; onPick: (to: Pick) => void
+  /** nothing is on until one is picked */ value?: Pick; hasPicture: boolean; /** this browser can read video frames (GIF needs it) */ gifOk: boolean; audioCodec?: string | null; onPick: (to: Pick) => void
 }) {
   const [enc, setEnc] = useState<Encoders>()
   useEffect(() => { asked ??= probeEncoders(); void asked.then(setEnc) }, [])
@@ -21,8 +21,7 @@ export function MediaFormat({ value, hasPicture, gifOk, audioCodec, onPick }: {
     return undefined
   }
   const opts = (list: Pick[]): SegOption<Pick>[] => list.map((t) => ({ value: t, label: t === 'gif' ? 'GIF' : TARGETS[t].label, tone: formatTone(t), disabled: !!no(t), title: no(t) }))
-  const about = value === 'gif' ? 'A short looping animation' : TARGETS[value].about
-  const isSound = value !== 'gif' && !TARGETS[value].video
+  const isSound = !!value && value !== 'gif' && !TARGETS[value].video
   // grouped by what you get: a picture that moves, or just the sound. Only one pill is on across both rows.
   return (
     <div className="fld fmt-groups">
@@ -32,7 +31,6 @@ export function MediaFormat({ value, hasPicture, gifOk, audioCodec, onPick }: {
       )}
       <div className="fmt-group"><span className="row-label">{hasPicture ? 'Sound only' : 'Sound'}</span>
         <Segmented label="Sound format" options={opts(['mp3', 'm4a', 'wav'])} value={isSound ? value : undefined} onChange={onPick} /></div>
-      <small>{about}</small>
     </div>
   )
 }

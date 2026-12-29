@@ -17,7 +17,7 @@ export interface FileBarProps {
   /** the view switch, at the right */
   aside?: ReactNode
   onSelect: (id: string) => void; onRemove: (id: string) => void; onAdd: (files: File[]) => void
-  /** short notes that belong with the files ("2 files were left out") */
+  /** short notes that belong with the files */
   extra?: ReactNode
 }
 

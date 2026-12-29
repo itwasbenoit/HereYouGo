@@ -172,6 +172,7 @@ if (which === 'chromium') {
   await page.setInputFiles('.drop-hit input[type=file]', big)
   // 90 s of 4K is slow work: nothing starts until the button is pressed
   await page.waitForFunction(() => /^Convert to/.test(document.querySelector('.dl-bar .btn-ink')?.textContent ?? ''), null, { timeout: 30000 })
+  await page.waitForSelector('.dl-bar .dl-wait', { state: 'detached', timeout: 30000 }) // the file is still being read for a moment
   assert.ok(!(await page.$('.dl-bar .dl-wait')), 'nothing running yet')
   await page.click('.seg-c[aria-label=Quality] button:has-text("High")')
   await page.waitForFunction(() => /^Save/.test(document.querySelector('.dl-bar .btn-ink')?.textContent ?? ''), null, { timeout: 30000 })

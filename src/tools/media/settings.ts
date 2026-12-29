@@ -19,13 +19,13 @@ export interface MediaSettings {
   edit?: Edit
 }
 
-export interface TargetInfo { label: string; ext: string; mime: string; video: boolean; about: string }
+export interface TargetInfo { label: string; ext: string; mime: string; video: boolean }
 export const TARGETS: Record<Target, TargetInfo> = {
-  mp4: { label: 'MP4', ext: 'mp4', mime: 'video/mp4', video: true, about: 'Plays everywhere' },
-  webm: { label: 'WebM', ext: 'webm', mime: 'video/webm', video: true, about: 'Made for websites' },
-  m4a: { label: 'M4A', ext: 'm4a', mime: 'audio/mp4', video: false, about: 'Apple and most phones' },
-  mp3: { label: 'MP3', ext: 'mp3', mime: 'audio/mpeg', video: false, about: 'Plays on anything' },
-  wav: { label: 'WAV', ext: 'wav', mime: 'audio/wav', video: false, about: 'Untouched, but big' },
+  mp4: { label: 'MP4', ext: 'mp4', mime: 'video/mp4', video: true },
+  webm: { label: 'WebM', ext: 'webm', mime: 'video/webm', video: true },
+  m4a: { label: 'M4A', ext: 'm4a', mime: 'audio/mp4', video: false },
+  mp3: { label: 'MP3', ext: 'mp3', mime: 'audio/mpeg', video: false },
+  wav: { label: 'WAV', ext: 'wav', mime: 'audio/wav', video: false },
 }
 export const VIDEO_TARGETS: Target[] = ['mp4', 'webm']
 export const AUDIO_TARGETS: Target[] = ['m4a', 'mp3', 'wav']

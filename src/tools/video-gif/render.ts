@@ -1,8 +1,7 @@
 // Video file -> GIF. Frames come from the browser's own decoder (WebCodecs, through Mediabunny), so colours match
 // what the person sees in a player and no codec has to be downloaded. Runs in a worker; also fine on the main thread.
 import { BlobSource, CanvasSink, Input, MATROSKA, MP4, QTFF, WEBM } from 'mediabunny'
-import { GifWriter } from './gif.ts'
-import { buildPalette, Histogram, Mapper } from './quantize.ts'
+import { encodeGif } from './encode.ts'
 import { cropRect, isFullCrop, turnedSize } from '../image-convert/edit.ts'
 import { clampSettings, frameTimes, outputSize, sourceSize, TOLERANCE, type GifSettings } from './settings.ts'
 
@@ -72,33 +71,14 @@ export async function renderGif(file: File, wanted: GifSettings, onProgress?: Pr
     const times = frameTimes(s)
     const sink = new CanvasSink(track, { width: w, height: h, fit: 'fill', ...framing(track, s) })
     const pixels = (c: OffscreenCanvas | HTMLCanvasElement) => (c.getContext('2d') as OffscreenCanvasRenderingContext2D).getImageData(0, 0, w, h).data
-
-    // Pass 1: one palette for the whole clip, from frames spread across it. A palette that changes per frame flickers.
-    const hist = new Histogram()
-    const SAMPLES = 24
-    const picks = times.length <= SAMPLES ? times : Array.from({ length: SAMPLES }, (_, i) => times[Math.floor((i * (times.length - 1)) / (SAMPLES - 1))])
-    const step = Math.max(1, Math.floor((w * h) / 40000))
-    let n = 0
-    for await (const f of sink.canvasesAtTimestamps(picks)) {
-      aborted(signal)
-      if (f) hist.add(pixels(f.canvas), step)
-      onProgress?.(++n, picks.length, 'colours')
-    }
-    const palette = buildPalette(hist, s.colors - 1) // one slot of the table is kept for "unchanged"
-    const mapper = new Mapper(palette, s.dither)
-    const writer = new GifWriter({ width: w, height: h, palette, loops: s.loop ? 0 : 1, tolerance: TOLERANCE[s.detail] })
-
-    // Pass 2: every frame, one at a time (never all in memory).
-    const idx = new Uint8Array(w * h)
-    let i = 0
-    for await (const f of sink.canvasesAtTimestamps(times)) {
-      aborted(signal)
-      if (f) { mapper.map(pixels(f.canvas), w, h, idx); writer.add(idx, Math.round((i * 100) / s.fps)) }
-      i++
-      onProgress?.(i, times.length, 'frames')
-    }
-    if (!writer.frames && i === 0) throw new VideoError('unreadable', 'No picture could be read from this part of the video.')
-    const blob = writer.finish(Math.round((times.length * 100) / s.fps))
-    return { blob, width: w, height: h, frames: writer.frames, seconds: times.length / s.fps }
+    let any = false
+    const { blob, frames } = await encodeGif({
+      width: w, height: h, count: times.length, colors: s.colors, dither: s.dither, loop: s.loop, tolerance: TOLERANCE[s.detail],
+      startCs: (i) => Math.round((i * 100) / s.fps), endCs: Math.round((times.length * 100) / s.fps),
+      frames: async function* (at) { for await (const f of sink.canvasesAtTimestamps(at.map((i) => times[i]))) { if (f) any = true; yield f ? pixels(f.canvas) : null } },
+      onProgress, check: () => aborted(signal),
+    })
+    if (!any) throw new VideoError('unreadable', 'No picture could be read from this part of the video.')
+    return { blob, width: w, height: h, frames, seconds: times.length / s.fps }
   } finally { input.dispose() }
 }

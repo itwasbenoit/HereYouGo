@@ -1,32 +1,28 @@
 // The planner: what can we offer for what the person dropped, given what THIS browser can do?
-// Pure function. Image, PDF and video-to-GIF actions run today; the rest are listed honestly as "soon".
+// Pure function: what to offer for pictures, given what this browser can do.
 import type { OutputFormat } from '../tools/image-convert/formats.ts'
-import type { Level, Target } from '../tools/media/settings.ts'
-import { formatName, groupLabel, kindKey, type Kind } from './kinds.ts'
+import { groupLabel, kindKey, type Kind } from './kinds.ts'
 import type { FileMeta } from './metadata.ts'
 
 export interface Capabilities { webpEncode: boolean; /** can this browser decode video frames (WebCodecs)? */ videoDecode: boolean }
 
-export type Tone = 'orange' | 'blue' | 'green' | 'purple' | 'pink' | 'slate' | 'rust' | 'teal'
-export type ActionStatus = 'ready' | 'unavailable' | 'soon'
+export type ActionStatus = 'ready' | 'unavailable'
+/** Outputs that gather every picture into ONE file. They live next to JPG, PNG and WebP in the Format row. */
+export type Combine = 'pdf' | 'gif'
 
+/** One pill in the Format row of the photo workbench. */
 export interface Action {
   id: string
-  /** small line on top of the chip: "HEIC to" */
-  eyebrow: string
-  /** big word on the chip: "JPG" */
+  /** what is on the pill: "JPG", "Smaller PNG" */
   title: string
-  headline: string
-  detail: string
   status: ActionStatus
-  tone: Tone
+  /** plain words for why it is not available (only said when it is not) */
+  why?: string
   recommended?: boolean
-  /** set when status is 'ready' and the image engine can run it. 'auto' = the best target for each file */
+  /** one file per picture. 'auto' = the best target for each file */
   to?: OutputFormat | 'auto'
-  /** set when the action opens its own workbench instead of converting in place */
-  bench?: 'gif' | 'media'
-  /** the media bench starts with this format */
-  media?: { target: Target; level?: Level }
+  /** all the pictures in one file */
+  combine?: Combine
 }
 
 export interface Group {
@@ -44,14 +40,7 @@ export const groupId = (k: Kind) => (k.family === 'image' ? 'image' : kindKey(k)
 
 export interface PlanFile { id: string; meta: FileMeta }
 
-const TO_TONE: Record<OutputFormat, Tone> = { jpeg: 'orange', png: 'blue', webp: 'green' }
 const TO_NAME: Record<OutputFormat, string> = { jpeg: 'JPG', png: 'PNG', webp: 'WebP' }
-
-const ABOUT: Record<OutputFormat, { headline: string; detail: string }> = {
-  jpeg: { headline: 'Opens everywhere', detail: 'Works on any phone, computer or website' },
-  png: { headline: 'Sharpest quality', detail: 'Keeps every detail and see-through areas. Files are bigger' },
-  webp: { headline: 'Made for websites', detail: 'Usually smaller than JPG with the same look' },
-}
 
 /** The best target for one file. Looks at the actual file, not just its format. */
 export function recommendFor(meta: FileMeta, caps: Capabilities): OutputFormat {
@@ -64,87 +53,32 @@ export function recommendFor(meta: FileMeta, caps: Capabilities): OutputFormat {
 
 const sameFormat = (m: FileMeta, to: OutputFormat) => m.kind.family === 'image' && m.kind.format === to
 
-function imageActions(formats: string[], metas: FileMeta[], caps: Capabilities): Action[] {
+function imageActions(metas: FileMeta[], caps: Capabilities): Action[] {
   const recs = new Set(metas.map((m) => recommendFor(m, caps)))
   const rec: OutputFormat | 'auto' = recs.size === 1 ? [...recs][0] : 'auto'
-  const eyebrow = formats.length === 1 ? `${formatName(formats[0])} to` : 'Any image to'
   const actions: Action[] = []
-  if (rec === 'auto') {
-    actions.push({
-      id: 'image:auto', eyebrow: 'Any image to', title: 'Best for each', headline: 'We pick for every file',
-      detail: 'Photos become JPG. See-through pictures stay see-through', status: 'ready', tone: 'slate', recommended: true, to: 'auto',
-    })
-  }
+  if (rec === 'auto') actions.push({ id: 'image:auto', title: 'Best for each', status: 'ready', recommended: true, to: 'auto' })
   for (const to of ['jpeg', 'png', 'webp'] as OutputFormat[]) {
     // Same format in and out is real: a smaller file. JPG and WebP lower the quality, PNG uses fewer colours.
     const allSame = metas.every((m) => sameFormat(m, to))
     const unavailable = to === 'webp' && !caps.webpEncode
     actions.push({
-      id: `image:${to}`,
-      eyebrow: allSame ? 'Same format' : eyebrow,
-      title: allSame ? `Smaller ${TO_NAME[to]}` : TO_NAME[to],
-      headline: unavailable ? 'Not in this browser' : allSame ? 'Make it smaller' : ABOUT[to].headline,
-      detail: unavailable ? "Your browser can't make WebP files. Try Chrome or Firefox" : allSame ? to === 'png' ? 'Stays PNG. Uses fewer colours to save space' : `Stays ${TO_NAME[to]}. Lower the quality to save space` : ABOUT[to].detail,
-      status: unavailable ? 'unavailable' : 'ready',
-      tone: TO_TONE[to],
+      id: `image:${to}`, title: allSame ? `Smaller ${TO_NAME[to]}` : TO_NAME[to], to,
+      status: unavailable ? 'unavailable' : 'ready', why: unavailable ? "Your browser can't make WebP files. Try Chrome or Firefox" : undefined,
       recommended: !unavailable && rec === to,
-      to,
     })
   }
-  actions.push({
-    id: 'image:cutout', eyebrow: 'Any photo', title: 'Cut out', headline: 'Remove the background',
-    detail: 'A smart tool that runs on your device. Coming soon', status: 'soon', tone: 'slate',
-  })
+  const two = metas.length > 1
+  actions.push(
+    { id: 'image:pdf', title: 'PDF', status: 'ready', combine: 'pdf' },
+    { id: 'image:gif', title: 'GIF', status: two ? 'ready' : 'unavailable', why: two ? undefined : 'A GIF needs two or more pictures', combine: 'gif' },
+  )
   return actions
 }
 
-const GIF_ABOUT = 'Pick the moment, the size and the quality. Plays everywhere'
-const gifAction = (kind: Kind, caps: Capabilities): Action => ({
-  id: 'video:gif', eyebrow: `${formatName(kind.format)} to`, title: 'GIF', tone: 'pink', bench: 'gif',
-  headline: caps.videoDecode ? 'Short animation' : 'Not in this browser',
-  detail: caps.videoDecode ? GIF_ABOUT : "Your browser can't read video files. Try Chrome, Edge or Safari",
-  status: caps.videoDecode ? 'ready' : 'unavailable', recommended: caps.videoDecode,
-})
-
-const soon = (id: string, eyebrow: string, title: string, headline: string, detail: string, tone: Tone): Action => ({ id, eyebrow, title, headline, detail, status: 'soon', tone })
-
-function videoActions(kind: Kind, caps: Capabilities): Action[] {
-  const name = formatName(kind.format)
-  const same = kind.format === 'mp4'
-  return [
-    gifAction(kind, caps),
-    {
-      id: 'video:mp4', eyebrow: same ? 'Same format' : `${name} to`, title: same ? 'Smaller MP4' : 'MP4', tone: 'blue', bench: 'media', media: { target: 'mp4', level: 'balanced' },
-      headline: caps.videoDecode ? (same ? 'Make it smaller' : 'Plays everywhere') : 'Not in this browser',
-      detail: caps.videoDecode ? 'Shrink it, trim it or change its size' : "Your browser can't read video files. Try Chrome, Edge or Safari",
-      status: caps.videoDecode ? 'ready' : 'unavailable',
-    },
-    { id: 'video:audio', eyebrow: `${name} to`, title: 'MP3', tone: 'teal', bench: 'media', media: { target: 'mp3', level: 'balanced' }, headline: 'Just the sound', detail: 'Also as M4A or WAV. Trim it if you like', status: 'ready' },
-  ]
-}
-
-const AUDIO_TONE: Partial<Record<Target, Tone>> = { mp3: 'teal', m4a: 'rust', wav: 'slate' }
-function audioActions(kind: Kind): Action[] {
-  const name = formatName(kind.format)
-  const about: Record<string, [string, string]> = {
-    mp3: ['Plays on anything', 'A small file that works everywhere'],
-    m4a: ['Apple and most phones', 'Good sound in a small file'],
-    wav: ['Untouched sound', 'Not squeezed at all. Files are big'],
-  }
-  return (['mp3', 'm4a', 'wav'] as Target[]).filter((t) => t !== kind.format).map((t, i) => ({
-    id: `audio:${t}`, eyebrow: `${name} to`, title: t.toUpperCase(), tone: AUDIO_TONE[t]!, bench: 'media' as const, media: { target: t, level: t === 'wav' ? 'keep' as const : 'balanced' as const },
-    headline: about[t][0], detail: about[t][1], status: 'ready' as const, recommended: i === 0,
-  }))
-}
-
-function actionsFor(kind: Kind, formats: string[], metas: FileMeta[], caps: Capabilities): Action[] {
-  switch (kind.family) {
-    case 'image': return imageActions(formats, metas, caps)
-    case 'video': return videoActions(kind, caps)
-    case 'audio': return audioActions(kind)
-    case 'archive': return [soon('archive:open', `${formatName(kind.format)}`, 'Open', 'See what is inside', 'Take out only what you need. Coming soon', 'purple')]
-    default: return []
-  }
+/** Pictures get their Format row from here. Video and sound list their own formats (MediaFormat); PDFs have their own workbench. */
+function actionsFor(kind: Kind, metas: FileMeta[], caps: Capabilities): Action[] {
+  return kind.family === 'image' ? imageActions(metas, caps) : []
 }
 
 /** Group dropped files by what they are and attach the actions each group can take. */
@@ -160,7 +94,7 @@ export function planGroups(files: PlanFile[], caps: Capabilities): Group[] {
       const formats = [...new Set(fs.map((f) => f.meta.kind.format))]
       const kind = fs[0].meta.kind
       const label = kind.family === 'image' && formats.length > 1 ? `${fs.length} images` : groupLabel(kind, fs.length)
-      return { id, kind, label, formats, fileIds: fs.map((f) => f.id), actions: actionsFor(kind, formats, fs.map((f) => f.meta), caps) }
+      return { id, kind, label, formats, fileIds: fs.map((f) => f.id), actions: actionsFor(kind, fs.map((f) => f.meta), caps) }
     })
     .sort((a, b) => order.indexOf(a.kind.family) - order.indexOf(b.kind.family))
 }

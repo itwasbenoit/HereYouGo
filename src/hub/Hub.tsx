@@ -4,30 +4,40 @@ import { clearHistory, listHistory, makeThumb, putHistory, removeHistory, type H
 import { loadPrefs, savePrefs } from '../lib/prefs.ts'
 import { formatName } from '../lib/kinds.ts'
 import { readMeta, type FileMeta } from '../lib/metadata.ts'
-import { groupId, planGroups, recommendFor, warningsFor, type Action, type Capabilities, type Group } from '../lib/planner.ts'
-import { GROUPS, TOOLS, type ToolDef } from '../tools/registry.ts'
+import { groupId, planGroups, recommendFor, warningsFor, type Capabilities, type Combine, type Group } from '../lib/planner.ts'
+import type { ToolDef } from '../tools/registry.ts'
 import type { ConvertOptions } from '../tools/image-convert/convert.ts'
 import { acceptAttr, outputName, type OutputFormat } from '../tools/image-convert/formats.ts'
 import { ConvertPool } from '../tools/image-convert/runner.ts'
 import { probeCaps } from './caps.ts'
 import { DownloadBar } from './DownloadBar.tsx'
-import { Choose, Panel, Step } from './Panel.tsx'
-import { FormatPicker } from './FormatPicker.tsx'
+import { Panel, Step } from './Panel.tsx'
+import { GroupFormat } from './GroupFormat.tsx'
+import { FormatPicker, type Pick } from './FormatPicker.tsx'
 import { Stage, type StageItem } from './Stage.tsx'
 import { makePreview, type Preview } from './preview.ts'
 import { DragOverlay, DropArea } from './DropArea.tsx'
-import { filesFromClipboard, readDropped } from './dropped.ts'
+import { useWindowDrop } from './useWindowDrop.ts'
+import { Header } from './Header.tsx'
+import { ToolsList } from './ToolsList.tsx'
+import { CombinePanel } from './combine/CombinePanel.tsx'
+import { useCombine } from './combine/useCombine.ts'
+import { moved } from './reorder.ts'
+import { Stat, Stats } from '../ui/Stage.tsx'
+import { formatBytes } from '../lib/files.ts'
 import { handleFor } from './handles.ts'
 import { History } from './History.tsx'
 import { isResized } from '../tools/image-convert/size.ts'
 import { editedSize, isEdited, type Edit } from '../tools/image-convert/edit.ts'
-import { ColoursField, QUALITY_MARKS, SizeField } from './Fields.tsx'
+import { ColoursField, FillField, QUALITY_MARKS, SizeField } from './Fields.tsx'
 import { SizeChange, Slider } from '../ui/index.ts'
-import { PrivacyPill } from './Privacy.tsx'
 
 const GifBench = lazy(() => import('./GifBench.tsx').then((m) => ({ default: m.GifBench })))
 const MediaBench = lazy(() => import('./MediaBench.tsx').then((m) => ({ default: m.MediaBench })))
 const PdfBench = lazy(() => import('./PdfBench.tsx').then((m) => ({ default: m.PdfBench })))
+const PdfPreview = lazy(() => import('./combine/PdfPreview.tsx'))
+
+const waiting = <main className="bench"><p className="loading"><span className="spin" aria-hidden="true" /> Getting ready…</p></main>
 
 type Choice = OutputFormat | 'auto'
 interface Out { blob: Blob; url: string; name: string; w: number; h: number; decoder: 'native' | 'wasm'; same?: boolean }
@@ -52,10 +62,9 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const againInput = useRef<HTMLInputElement>(null)
   const wantRef = useRef<Choice | undefined>(undefined)
   const [selected, setSelected] = useState<string | null>(null)
-  const [dragging, setDragging] = useState(0)
   const [status, setStatus] = useState('')
-  /** the person asked to put pictures in a PDF */
-  const [pdfMode, setPdfMode] = useState(false)
+  /** all the pictures in ONE file (a PDF or a GIF) instead of one file each */
+  const [combineKind, setCombineKind] = useState<Combine | null>(tool?.combine ?? null)
   /** the person picked 'video to GIF' */
   const [gifMode, setGifMode] = useState(false)
   /** the person picked a video or sound action: what it starts with */
@@ -83,20 +92,10 @@ export function Hub({ tool }: { tool?: ToolDef }) {
     for (const f of fresh) void readMeta(f.file).then((meta) => setItems((xs) => xs.map((x) => (x.id === f.id ? { ...x, meta } : x))))
   }, [])
 
-  useEffect(() => {
-    let depth = 0
-    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
-    const enter = (e: DragEvent) => { if (hasFiles(e)) { depth++; setDragging(Math.max(1, e.dataTransfer?.items.length ?? 1)) } }
-    const over = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault() }
-    const leave = (e: DragEvent) => { if (hasFiles(e) && --depth <= 0) { depth = 0; setDragging(0) } }
-    const drop = (e: DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; setDragging(0); if (e.dataTransfer) void readDropped(e.dataTransfer).then(addFiles) }
-    const paste = (e: ClipboardEvent) => { const f = filesFromClipboard(e); if (f.length) { e.preventDefault(); addFiles(f) } }
-    window.addEventListener('dragenter', enter); window.addEventListener('dragover', over); window.addEventListener('dragleave', leave); window.addEventListener('drop', drop); window.addEventListener('paste', paste)
-    return () => { window.removeEventListener('dragenter', enter); window.removeEventListener('dragover', over); window.removeEventListener('dragleave', leave); window.removeEventListener('drop', drop); window.removeEventListener('paste', paste) }
-  }, [addFiles])
+  const dragging = useWindowDrop(addFiles)
 
-  // PDFs, and pictures on their way into a PDF, get their own workbench.
-  const showPdf = pdfMode || tool?.engine === 'pdf' || items.some((i) => i.meta?.kind.family === 'pdf')
+  // PDFs (alone or joined with pictures) get their own workbench. Pictures going into one PDF stay on this one.
+  const showPdf = tool?.engine === 'pdf' || items.some((i) => i.meta?.kind.family === 'pdf')
   const pdfSources = items.filter((i): i is Item & { meta: FileMeta } => !!i.meta && (i.meta.kind.family === 'pdf' || i.meta.kind.family === 'image'))
 
   // Videos and sound open straight into their workbench, like photos and PDFs: preview, edit, then the format at the end.
@@ -110,6 +109,15 @@ export function Hub({ tool }: { tool?: ToolDef }) {
 
   // ---- planning -----------------------------------------------------------------------------------------------------
   const groups = useMemo<Group[]>(() => (caps ? planGroups(items.filter((i) => i.meta).map((i) => ({ id: i.id, meta: i.meta! })), caps) : []), [items, caps])
+
+  // ---- many pictures into one file ----------------------------------------------------------------------------------
+  const imageItems = items.filter((i) => i.meta?.kind.family === 'image')
+  const combineReady = !!combineKind && groups.find((g) => g.kind.family === 'image')?.actions.some((a) => a.combine === combineKind && a.status === 'ready')
+  const activeCombine: Combine | null = combineReady ? combineKind : null
+  const combine = useCombine({ kind: activeCombine, items: imageItems.map((i) => ({ id: i.id, file: i.file, alpha: !!i.meta?.alpha, edit: i.edit })), pool: pool.current })
+  const reorder = (from: number, to: number) => setItems((xs) => { const imgs = xs.filter((x) => x.meta?.kind.family === 'image'); const ids = moved(imgs.map((x) => x.id), from, to); return [...ids.map((id) => imgs.find((x) => x.id === id)!), ...xs.filter((x) => !imgs.includes(x))] })
+  // A finished GIF is what you want to look at.
+  useEffect(() => { if (activeCombine === 'gif' && combine.out?.key) setView('new') }, [activeCombine, combine.out?.key])
 
   // ---- remembering --------------------------------------------------------------------------------------------------
   const histIds = useRef(new Map<string, string>())
@@ -198,12 +206,13 @@ export function Hub({ tool }: { tool?: ToolDef }) {
 
   // Any file in a chosen group that has not started yet (including ones added later) starts now.
   useEffect(() => {
+    if (activeCombine) return
     for (const it of items) {
       if (!it.meta || it.job) continue
       const to = chosen[groupId(it.meta.kind)]
       if (to) run(it.id, it.file, it.meta, to)
     }
-  }, [items, chosen, run])
+  }, [items, chosen, run, activeCombine])
 
   // Images get a smart default the moment they are understood, so there is something to look at and adjust straight away.
   useEffect(() => {
@@ -222,17 +231,21 @@ export function Hub({ tool }: { tool?: ToolDef }) {
     setChosen((c) => ({ ...c, [g.id]: to }))
     for (const i of items) if (i.meta && groupId(i.meta.kind) === g.id && i.job) run(i.id, i.file, i.meta, to)
   }
-  const pick = (g: Group, a: Action) => { if (a.bench === 'gif') setGifMode(true); else if (a.bench === 'media' && a.media) setMediaMode(a.media); else if (a.to) setChosen((c) => ({ ...c, [g.id]: a.to as Choice })) }
-  const change = (g: Group) => {
-    setChosen((c) => { const n = { ...c }; delete n[g.id]; return n })
-    for (const id of g.fileIds) runs.current.set(id, (runs.current.get(id) ?? 0) + 1)
-    setItems((xs) => xs.map((x) => { if (!g.fileIds.includes(x.id)) return x; if (x.job?.out) { URL.revokeObjectURL(x.job.out.url); urls.current.delete(x.job.out.url) } return { ...x, job: undefined } }))
+  /** From the Format row: a format (one file each) or PDF/GIF (all in one). Going into PDF/GIF drops the single-file results; coming back remakes them. */
+  const pickFormat = (g: Group, p: Pick) => {
+    if ('combine' in p) {
+      if (activeCombine === p.combine) return
+      for (const id of g.fileIds) runs.current.set(id, (runs.current.get(id) ?? 0) + 1)
+      setItems((xs) => xs.map((x) => { if (!g.fileIds.includes(x.id)) return x; if (x.job?.out) { URL.revokeObjectURL(x.job.out.url); urls.current.delete(x.job.out.url) } return { ...x, job: undefined } }))
+      setCombineKind(p.combine); setView('original')
+    } else { setCombineKind(null); switchTo(g, p.to) }
   }
   // Dragging the slider only marks the settings as changed. We convert once it has been still for a moment, or the moment
   // the person lets go. Converting at every pixel of the drag would burn battery for pictures nobody looks at.
   const dirty = useRef(false)
   const rerunAll = () => {
     window.clearTimeout(liveTimer.current); dirty.current = false
+    if (activeCombine) return
     // the picture on screen first, then the rest
     ;[...items].sort((x, y) => +(y.id === selId) - +(x.id === selId)).forEach((i) => { const c = i.meta && chosen[groupId(i.meta.kind)]; if (i.job && i.meta && c) run(i.id, i.file, i.meta, c) })
   }
@@ -243,7 +256,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const settle = () => { if (dirty.current) rerunAll() }
   const clearAll = () => {
     urls.current.forEach((u) => URL.revokeObjectURL(u)); urls.current.clear(); runs.current.clear()
-    setItems([]); setChosen({}); setSelected(null); setPdfMode(false); setGifMode(false); setMediaMode(null); setStatus('Cleared')
+    setItems([]); setChosen({}); setSelected(null); setCombineKind(tool?.combine ?? null); setGifMode(false); setMediaMode(null); setStatus('Cleared')
   }
   /** Keep a turn or crop for one file and convert it again with it. */
   const setEdit = (id: string, edit: Edit | undefined) => {
@@ -286,19 +299,35 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const fullDims = sel && orientedDims(sel)
   const shownDims = fullDims && editedSize(fullDims[0], fullDims[1], sel?.edit)
   const selOut = sel?.job?.status === 'done' ? sel.job.out : undefined
+  const sourceBytes = imageItems.reduce((n, i) => n + i.file.size, 0)
+  const cOut = combine.out, cWorking = combine.status === 'working'
+  const orderEntries = imageItems.map((i) => { const d = orientedDims(i); return { id: i.id, name: i.file.name, thumb: i.preview?.url, dims: d && editedSize(d[0], d[1], i.edit) } })
+  const combinedStage = activeCombine ? {
+    name: cOut?.name ?? (activeCombine === 'pdf' ? 'Your PDF' : 'Your GIF'),
+    node: !cOut ? null : activeCombine === 'pdf'
+      ? <Suspense fallback={<p className="loading"><span className="spin" aria-hidden="true" /> Opening your PDF…</p>}><PdfPreview blob={cOut.blob} /></Suspense>
+      : cOut.url ? <div className="canvas gif-result"><img src={cOut.url} alt="Your GIF" /></div> : null,
+    stats: cOut ? <Stats id={cOut.key}>
+      {activeCombine === 'pdf' ? <Stat label="Pages"><b>{cOut.count}</b><small>{cOut.count === 1 ? 'page' : 'pages'}</small></Stat> : <Stat label="Dimensions"><b>{cOut.width} × {cOut.height}</b><small>{cOut.count} frames</small></Stat>}
+      <Stat label="File size"><SizeChange before={sourceBytes} after={cOut.blob.size} /></Stat></Stats> : undefined,
+  } : undefined
+  const gifStale = activeCombine === 'gif' && (!cOut || !combine.fresh)
+  const combinedBar = {
+    summary: cWorking ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{activeCombine === 'gif' ? `Making your GIF… ${Math.round(combine.progress * 100)}%` : 'Making your PDF…'}</span>
+      : cOut && !gifStale ? <SizeChange before={sourceBytes} after={cOut.blob.size} /> : <SizeChange before={sourceBytes} />,
+    label: gifStale ? 'Make GIF' : `Download ${activeCombine === 'gif' ? 'GIF' : 'PDF'}`,
+    disabled: gifStale ? cWorking : !cOut || cWorking,
+    onClick: () => (gifStale ? void combine.make() : cOut && download(cOut.blob, cOut.name)),
+    secondary: cWorking && activeCombine === 'gif' ? <button type="button" className="link solo" onClick={combine.cancel}>Cancel</button> : undefined,
+    note: combine.error ? <p className="warn-note" role="alert">{combine.error}</p>
+      : activeCombine === 'gif' && cOut && !gifStale && cOut.blob.size > 15 * 1024 * 1024 ? <p className="warn-note">This GIF is large ({formatBytes(cOut.blob.size)}). Many sites and chat apps refuse files over 10 to 15 MB. Try fewer colours or a smaller width.</p> : undefined,
+  }
   const hasLossy = jobTargets.has('jpeg') || jobTargets.has('webp')
-  const imageChosen = groups.some((g) => g.kind.family === 'image' && chosen[g.id])
+  const imageChosen = !!activeCombine || groups.some((g) => g.kind.family === 'image' && chosen[g.id])
 
   return (
     <div className="wrap">
-      <header className="top">
-        <a className="logo" href="/"><span className="mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M20 5v18m-7-7 7 7 7-7" /><path d="M6 25v6a3 3 0 0 0 3 3h22a3 3 0 0 0 3-3v-6" /></svg></span>HereYouGo</a>
-        <nav aria-label="Sections">
-          <a className="on" href="/" aria-current="page">Drop</a>
-          {Object.entries(GROUPS).map(([k, label]) => <a key={k} href={`/#${k}`}>{label}</a>)}
-        </nav>
-        <PrivacyPill />
-      </header>
+      <Header />
 
       <p className="sr-only" aria-live="polite">{status}</p>
       <input ref={againInput} className="sr-only" tabIndex={-1} type="file" accept={acceptAttr()} onChange={(e) => { addFiles([...(e.target.files ?? [])], wantRef.current); e.target.value = '' }} aria-hidden="true" />
@@ -317,18 +346,19 @@ export function Hub({ tool }: { tool?: ToolDef }) {
           <ToolsList />
         </main>
       ) : showPdf ? (
-        <Suspense fallback={<main className="bench"><p className="loading"><span className="spin" aria-hidden="true" /> Getting ready…</p></main>}><PdfBench sources={pdfSources} pool={pool.current} initial={tool?.action} skipped={items.filter((i) => i.meta && !pdfSources.includes(i as never)).length} onAdd={addFiles} onRemove={remove} onBack={pdfMode && !items.some((i) => i.meta?.kind.family === 'pdf') && tool?.engine !== 'pdf' ? () => setPdfMode(false) : undefined} /></Suspense>
+        <Suspense fallback={waiting}><PdfBench sources={pdfSources} pool={pool.current} initial={tool?.action} skipped={items.filter((i) => i.meta && !pdfSources.includes(i as never)).length} onAdd={addFiles} onRemove={remove} /></Suspense>
       ) : showMedia ? (
-        <Suspense fallback={<main className="bench"><p className="loading"><span className="spin" aria-hidden="true" /> Getting ready…</p></main>}><MediaBench sources={mediaSources} skipped={items.filter((i) => i.meta && i.meta.kind.family !== 'video' && i.meta.kind.family !== 'audio').length} initial={mediaStart} gifOk={!!caps?.videoDecode} onGif={() => { setMediaMode(null); setGifMode(true) }} onAdd={addFiles} onRemove={remove} onBack={mediaMode && !onlyMedia && tool?.engine !== 'media' ? () => setMediaMode(null) : undefined} /></Suspense>
+        <Suspense fallback={waiting}><MediaBench sources={mediaSources} skipped={items.filter((i) => i.meta && i.meta.kind.family !== 'video' && i.meta.kind.family !== 'audio').length} initial={mediaStart} gifOk={!!caps?.videoDecode} onGif={() => { setMediaMode(null); setGifMode(true) }} onAdd={addFiles} onRemove={remove} onBack={mediaMode && !onlyMedia && tool?.engine !== 'media' ? () => setMediaMode(null) : undefined} /></Suspense>
       ) : showGif ? (
-        <Suspense fallback={<main className="bench"><p className="loading"><span className="spin" aria-hidden="true" /> Getting ready…</p></main>}><GifBench sources={videoSources} skipped={items.filter((i) => i.meta && i.meta.kind.family !== 'video').length} onAdd={addFiles} onRemove={remove} onFormat={(target) => { setGifMode(false); setMediaMode({ target }) }} onBack={gifMode && !onlyMedia && tool?.engine !== 'video-gif' ? () => setGifMode(false) : undefined} /></Suspense>
+        <Suspense fallback={waiting}><GifBench sources={videoSources} skipped={items.filter((i) => i.meta && i.meta.kind.family !== 'video').length} onAdd={addFiles} onRemove={remove} onFormat={(target) => { setGifMode(false); setMediaMode({ target }) }} onBack={gifMode && !onlyMedia && tool?.engine !== 'video-gif' ? () => setGifMode(false) : undefined} /></Suspense>
       ) : (
         <main className="bench">
           <div className="bench-grid">
             <div className="stage-col">
-              {sel && <Stage item={toStage(sel)} view={view} onView={setView} onEdit={(e) => setEdit(sel.id, e)}
+              {sel && <Stage item={toStage(sel)} view={view} onView={setView} onEdit={(e) => setEdit(sel.id, e)} combined={combinedStage}
                 bar={{ items: stageItems, selected: sel.id, onSelect: (id) => { setSelected(id); setView('original') }, onRemove: remove, onAdd: addFiles, }} />}
-              {hasJobs && (
+              {activeCombine && <DownloadBar {...combinedBar} />}
+              {!activeCombine && hasJobs && (
                 <DownloadBar
                   summary={working ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Converting…</span>
                     : done.length > 1 ? <span className="dl-sum-t">{done.length} files · <SizeChange before={before} after={after} /></span>
@@ -345,11 +375,13 @@ export function Hub({ tool }: { tool?: ToolDef }) {
             <Panel>
               {groups.filter((g) => g.kind.family !== 'image').map((g) => (
                 <Step key={g.id} title={groups.length > 1 ? g.label : 'Convert to'}>
-                  <Choose group={g} showLabel={false} chosenLabel={chosen[g.id] ? TO_NAME[chosen[g.id] as OutputFormat] : undefined} onPick={(a) => pick(g, a)} onChange={() => change(g)} />
+                  <GroupFormat group={g} gifOk={!!caps?.videoDecode} onGif={() => setGifMode(true)} onMedia={setMediaMode} />
                 </Step>
               ))}
 
-              {imageChosen && (jobTargets.size > 0) && (
+              {activeCombine && <CombinePanel kind={activeCombine} c={combine} entries={orderEntries} onMove={reorder} onRemove={remove} />}
+
+              {!activeCombine && imageChosen && (jobTargets.size > 0) && (
                 <Step title="Adjust">
                   {warns.map((w) => <p key={w} className="warn-note">{w}</p>)}
                   <div className="adj">
@@ -361,25 +393,16 @@ export function Hub({ tool }: { tool?: ToolDef }) {
                     {jobTargets.has('png') && <ColoursField value={opts.colors ?? 0} onChange={(v) => setOpt({ colors: v }, false)} onCommit={settle} />}
                     <SizeField rule={opts} dims={shownDims} many={items.length > 1} onChange={(r) => setOpt(r, false)} onCommit={settle} />
                     {jobTargets.has('jpeg') && anyAlpha && (
-                      <label className="fld-line"><span>Fill see-through areas</span>
-                        <span className="swatch"><span className="tnum">{opts.background.toUpperCase()}</span>
-                          <input type="color" aria-label="Fill colour for see-through areas" value={opts.background} onChange={(e) => { optsRef.current = { ...optsRef.current, background: e.target.value }; setOpts((o) => ({ ...o, background: e.target.value })); live() }} onBlur={settle} />
-                        </span>
-                      </label>
+                      <FillField value={opts.background} onChange={(v) => { optsRef.current = { ...optsRef.current, background: v }; setOpts((o) => ({ ...o, background: v })); live() }} onCommit={settle} />
                     )}
                   </div>
                 </Step>
               )}
 
-              {groups.filter((g) => g.kind.family === 'image' && chosen[g.id]).map((g) => (
-                <Step key={g.id} title="Format"><FormatPicker group={g} value={chosen[g.id]} onPick={(to) => switchTo(g, to)} /></Step>
+              {groups.filter((g) => g.kind.family === 'image' && (chosen[g.id] || activeCombine)).map((g) => (
+                <Step key={g.id} title="Format"><FormatPicker group={g} value={activeCombine ? { combine: activeCombine } : { to: chosen[g.id] }} onPick={(p) => pickFormat(g, p)} /></Step>
               ))}
 
-              {items.some((i) => i.meta?.kind.family === 'image') && (
-                <Step title="Or">
-                  <button type="button" className="link solo" onClick={() => setPdfMode(true)}>Put these pictures in one PDF</button>
-                </Step>
-              )}
 
             </Panel>
           </div>
@@ -388,22 +411,5 @@ export function Hub({ tool }: { tool?: ToolDef }) {
 
       {dragging > 0 && <DragOverlay count={dragging} />}
     </div>
-  )
-}
-
-function ToolsList() {
-  return (
-    <section className="tools" aria-label="Everything we can do">
-      <h2>Or pick a tool</h2>
-      {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => {
-        const list = TOOLS.filter((t) => t.group === g)
-        return (
-          <div key={g} id={g} className="tools-grp">
-            <h3>{GROUPS[g]}</h3>
-            <ul>{list.map((t) => <li key={t.slug}>{t.status === 'live' ? <a href={`/${t.slug}/`}>{t.h1}</a> : <span className="soon">{t.h1} <i>soon</i></span>}</li>)}</ul>
-          </div>
-        )
-      })}
-    </section>
   )
 }

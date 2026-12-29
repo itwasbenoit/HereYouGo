@@ -1,12 +1,14 @@
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { download, formatBytes } from '../lib/files.ts'
+import { baseName, clock } from '../lib/names.ts'
 import type { FileMeta } from '../lib/metadata.ts'
-import { runGif, type GifRun } from '../tools/video-gif/runner.ts'
+import { useJobs } from './useJobs.ts'
+import { runGif } from '../tools/video-gif/runner.ts'
 import { posterOf, probeVideo, type VideoInfo } from '../tools/video-gif/render.ts'
 import {
-  clampSettings, COLOR_STOPS, sourceSize, defaultSettings, FPS_STOPS, frameTimes, MAX_WIDTH, outputSize, SPEEDS, WIDTHS,
-  type Detail, type GifSettings,
+  clampSettings, sourceSize, defaultSettings, FPS_STOPS, frameTimes, MAX_WIDTH, outputSize, SPEEDS, WIDTHS,
+  type GifSettings,
 } from '../tools/video-gif/settings.ts'
 import { RangeSlider, Segmented, SizeChange } from '../ui/index.ts'
 import { Stat, Stats, StageFrame } from '../ui/Stage.tsx'
@@ -14,17 +16,16 @@ import { DownloadBar } from './DownloadBar.tsx'
 import { FileBar } from './FileBar.tsx'
 import { Cropper } from './Cropper.tsx'
 import { MediaFormat, type Pick } from './MediaFormat.tsx'
-import { Row, Stops } from './Fields.tsx'
+import { GifLookFields, Row, Stops } from './Fields.tsx'
+import { BenchCrumb } from './BenchCrumb.tsx'
 import { Panel, Step } from './Panel.tsx'
 import type { StageItem } from './Stage.tsx'
 
 export interface VideoSource { id: string; file: File; meta: FileMeta }
 interface Out { url: string; blob: Blob; name: string; w: number; h: number; frames: number; seconds: number }
-interface Entry { info?: VideoInfo; error?: string; s?: GifSettings; out?: Out; progress?: number; failed?: string; /** the settings `out` was made from */ madeFrom?: string }
+interface Entry { info?: VideoInfo; error?: string; s?: GifSettings }
 
-const base = (name: string) => name.replace(/\.[^./\\]+$/, '') || 'video'
-/** 83.4 -> "1:23.4" */
-const clock = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`
+const base = (name: string) => baseName(name, 'video')
 const secs = (t: number) => `${(Math.round(t * 10) / 10).toString()} s`
 
 /** One-tap starting points: the three sizes people ask for. */
@@ -85,29 +86,19 @@ export function GifBench({ sources, skipped, onFormat, onAdd, onRemove, onBack }
   const loopClip = () => { const v = video.current; if (v && s && v.currentTime >= s.end) v.currentTime = s.start }
 
   // ---- making the GIF -------------------------------------------------------------------------------------------
-  const run = useRef<{ id: string; go: GifRun } | null>(null)
-  const urls = useRef(new Set<string>())
-  useEffect(() => () => { run.current?.go.cancel(); urls.current.forEach((u) => URL.revokeObjectURL(u)) }, [])
+  const { board, jobs } = useJobs<Out>({ release: (o) => URL.revokeObjectURL(o.url) })
+  const j = (sel && jobs[sel.id]) || {}
   const key = s ? JSON.stringify(s) : ''
   const make = (id: string, file: File, settings: GifSettings, madeFrom: string) => {
-    run.current?.go.cancel()
-    const go = runGif(file, settings, (f, phase) => patch(id, { progress: phase === 'colours' ? f * 0.15 : 0.15 + f * 0.85 }))
-    run.current = { id, go }
-    patch(id, { progress: 0, failed: undefined })
-    go.promise.then(
-      (r) => {
-        const url = URL.createObjectURL(r.blob); urls.current.add(url)
-        setEntries((m) => {
-          const old = m[id]?.out
-          if (old) { URL.revokeObjectURL(old.url); urls.current.delete(old.url) }
-          return { ...m, [id]: { ...m[id], progress: undefined, madeFrom, out: { url, blob: r.blob, name: `${base(file.name)}.gif`, w: r.width, h: r.height, frames: r.frames, seconds: r.seconds } } }
-        })
-        setView('gif')
-      },
-      (err: Error & { code?: string }) => { if (err.code !== 'cancelled') patch(id, { progress: undefined, failed: err.message }) },
-    )
+    board.cancel() // one GIF at a time
+    void board.start(id, madeFrom, async ({ report, onCancel }) => {
+      const go = runGif(file, settings, (f, phase) => report(phase === 'colours' ? f * 0.15 : 0.15 + f * 0.85))
+      onCancel(go.cancel)
+      const r = await go.promise
+      return { url: URL.createObjectURL(r.blob), blob: r.blob, name: `${base(file.name)}.gif`, w: r.width, h: r.height, frames: r.frames, seconds: r.seconds }
+    }).then(() => { if (board.fresh(id, madeFrom)) setView('gif') })
   }
-  const cancel = () => { run.current?.go.cancel(); if (sel) patch(sel.id, { progress: undefined }) }
+  const cancel = () => { if (sel) board.cancel(sel.id) }
 
   const change = (p: Partial<GifSettings>) => {
     if (!sel || !e.info || !s) return
@@ -123,15 +114,15 @@ export function GifBench({ sources, skipped, onFormat, onAdd, onRemove, onBack }
   const span = s ? s.end - s.start : 0
   const widthStops = useMemo(() => srcW ? [...new Set([...WIDTHS.filter((w) => w < Math.min(srcW, MAX_WIDTH)), Math.min(srcW, MAX_WIDTH)])] : WIDTHS, [srcW])
   const fpsStops = FPS_STOPS
-  const busy = e.progress !== undefined
-  const out = e.out
-  const stale = !!out && e.madeFrom !== key
+  const busy = j.progress !== undefined
+  const out = j.out
+  const stale = !!out && j.madeFrom !== key
   const preset = s && PRESETS.find((p) => (Object.entries(p.patch) as [keyof GifSettings, unknown][]).every(([k, v]) => k === 'width' ? Math.min(v as number, info?.width ?? 9999) === s.width : s[k] === v))
   const gifOnScreen = view === 'gif' && !!out
 
   const items: StageItem[] = sources.map((v) => {
     const x = entries[v.id]
-    return { id: v.id, name: v.file.name, size: v.file.size, meta: v.meta, preview: posters[v.id] ? ({ url: posters[v.id] } as StageItem['preview']) : undefined, status: x?.progress !== undefined ? 'working' : x?.out && x.madeFrom === JSON.stringify(x.s) ? 'done' : 'idle' }
+    return { id: v.id, name: v.file.name, size: v.file.size, meta: v.meta, preview: posters[v.id] ? ({ url: posters[v.id] } as StageItem['preview']) : undefined, status: jobs[v.id]?.progress !== undefined ? 'working' : board.fresh(v.id, JSON.stringify(x?.s)) ? 'done' : 'idle' }
   })
 
   /** The playing video, in whatever turn the crop screen gives it. It loops inside the chosen part. */
@@ -159,8 +150,6 @@ export function GifBench({ sources, skipped, onFormat, onAdd, onRemove, onBack }
             </div>
           ) : undefined}
           extra={<>
-            {skipped > 0 && <p className="stage-note">{skipped} {skipped === 1 ? 'file was' : 'files were'} left out: only videos go here.</p>}
-            {onBack && <button type="button" className="link solo stage-note" onClick={onBack}>← Back</button>}
           </>}
         />
       }
@@ -170,24 +159,25 @@ export function GifBench({ sources, skipped, onFormat, onAdd, onRemove, onBack }
           {e.error ? <div className="nopreview"><b>Oops</b><span>{e.error}</span></div>
             : gifOnScreen ? <img src={out.url} alt={`Preview of ${out.name}`} />
             : <>{clip({})}</>}
-          {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />Making your GIF… {Math.round((e.progress ?? 0) * 100)}%</div>}
+          {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />Making your GIF… {Math.round((j.progress ?? 0) * 100)}%</div>}
         </div>
       ) : (
         <Cropper key={sel.id} media={clip} width={info.width} height={info.height} edit={s.edit} busy={busy} onChange={(ed) => change({ edit: ed })} />
       )}
-      {e.failed && <p className="warn-note" role="alert">{e.failed}</p>}
+      {j.failed && <p className="warn-note" role="alert">{j.failed}</p>}
     </StageFrame>
   )
 
   return (
     <main className="bench">
+      <BenchCrumb onBack={onBack} skipped={skipped} />
       <p className="sr-only" aria-live="polite">{busy ? 'Making your GIF' : out && !stale ? `GIF ready, ${formatBytes(out.blob.size)}` : ''}</p>
       <div className="bench-grid">
         <div className="stage-col">
           {stage}
           {sel && (
             <DownloadBar
-              summary={busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Making your GIF… {Math.round((e.progress ?? 0) * 100)}%</span>
+              summary={busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Making your GIF… {Math.round((j.progress ?? 0) * 100)}%</span>
                 : !info && !e.error ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Reading your video…</span>
                 : out && !stale ? <SizeChange before={sel.file.size} after={out.blob.size} />
                 : <SizeChange before={sel.file.size} />}
@@ -228,15 +218,7 @@ export function GifBench({ sources, skipped, onFormat, onAdd, onRemove, onBack }
                     <span className="fld-aside tnum">{frames} frames</span></span>
                     <Stops label="Frames per second" stops={fpsStops} value={s.fps} text={(v) => String(v)} onChange={(v) => change({ fps: v })} />
                   </div>
-                  <div className="fld"><span className="fld-row"><span>Colours <b className="tnum">{s.colors}</b></span></span>
-                    <Stops label="Number of colours" stops={COLOR_STOPS} value={s.colors} text={(v) => String(v)} onChange={(v) => change({ colors: v })} />
-                  </div>
-                  <Row label="Reduce flicker" info="Video has tiny colour changes from one frame to the next that you can barely see, but they make the GIF bigger. Higher settings ignore more of them: a smaller file that is a little less exact.">
-                    <Segmented compact label="Reduce flicker" options={[{ value: 'full' as Detail, label: 'Off' }, { value: 'balanced' as Detail, label: 'Low' }, { value: 'small' as Detail, label: 'High' }]} value={s.detail} onChange={(v) => change({ detail: v })} />
-                  </Row>
-                  <Row label="Dither" info="A GIF can only use 256 colours. Dither mixes tiny dots of nearby colours so skies, skin and other gradients look smooth instead of banded. Turn it off for cartoons and screenshots to save a little space.">
-                    <Segmented compact label="Dither" options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} value={s.dither ? 'on' : 'off'} onChange={(v) => change({ dither: v === 'on' })} />
-                  </Row>
+                  <GifLookFields colors={s.colors} detail={s.detail} dither={s.dither} onChange={change} />
                 </div>
               </Step>
 

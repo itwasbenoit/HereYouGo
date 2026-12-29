@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { formatName } from '../lib/kinds.ts'
 import { formatGps, type FileMeta } from '../lib/metadata.ts'
 import type { Preview } from './preview.ts'
@@ -23,13 +24,14 @@ export interface StageItem {
 const kindWord = (m?: FileMeta) => (m ? formatName(m.kind.format) : '')
 
 /** The file itself, big. This is what the person came with, so it is the first thing they see. */
-export function Stage({ item, view, onView, onEdit, bar }: {
-  item: StageItem; view: 'new' | 'original'; onView: (v: 'new' | 'original') => void; onEdit: (e: Edit | undefined) => void; /** the other files, add and remove: see FileBar */ bar: Pick<FileBarProps, 'items' | 'selected' | 'onSelect' | 'onRemove' | 'onAdd' | 'extra'>
+export function Stage({ item, view, onView, onEdit, bar, combined }: {
+  item: StageItem; /** pictures going into one PDF or GIF: what the Result view shows instead of this picture */ combined?: { name: string; stats: ReactNode; node: ReactNode | null; busy?: boolean }; view: 'new' | 'original'; onView: (v: 'new' | 'original') => void; onEdit: (e: Edit | undefined) => void; /** the other files, add and remove: see FileBar */ bar: Pick<FileBarProps, 'items' | 'selected' | 'onSelect' | 'onRemove' | 'onAdd' | 'extra'>
 }) {
   const m = item.meta
   const out = item.out
   // The facts describe what is on screen: the original while editing, and what changed once you look at the result.
-  const showResult = !!out && !out.same && view === 'new'
+  const showCombined = !!combined?.node && view === 'new'
+  const showResult = !combined && !!out && !out.same && view === 'new'
   const src = showResult ? out!.url : item.preview?.url
   const origDims = m?.width && m?.height ? [m.width, m.height] : item.preview ? [item.preview.width, item.preview.height] : undefined
 
@@ -47,7 +49,7 @@ export function Stage({ item, view, onView, onEdit, bar }: {
   ]
   const facts: Fact[] = extra.flatMap(([label, value]) => (value ? [{ label, value }] : []))
 
-  const aside = out && !out.same ? (
+  const aside = combined?.node || (!combined && out && !out.same) ? (
     <div className="seg" role="group" aria-label="View">
       <button type="button" aria-pressed={view === 'original'} onClick={() => onView('original')}>Edit</button>
       <button type="button" aria-pressed={view === 'new'} onClick={() => onView('new')}>Result</button>
@@ -61,8 +63,8 @@ export function Stage({ item, view, onView, onEdit, bar }: {
   )
 
   return (
-    <StageFrame top={<FileBar {...bar} title={out ? out.name : item.name} stats={stats} aside={aside} />}>
-      {canCrop && !showResult ? (
+    <StageFrame top={<FileBar {...bar} title={showCombined ? combined!.name : out ? out.name : item.name} stats={showCombined ? combined!.stats : stats} aside={aside} />}>
+      {showCombined ? combined!.node : canCrop && !showResult ? (
         <Cropper key={item.id} src={item.preview!.url} width={item.dims![0]} height={item.dims![1]} edit={item.edit} busy={item.status === 'working'} onChange={onEdit} />
       ) : (
         <div className={`canvas${m?.alpha ? ' checker' : ''}`}>
@@ -74,7 +76,7 @@ export function Stage({ item, view, onView, onEdit, bar }: {
         </div>
       )}
 
-      <Facts items={facts} label="About this photo" />
+      {!showCombined && <Facts items={facts} label="About this photo" />}
     </StageFrame>
   )
 }

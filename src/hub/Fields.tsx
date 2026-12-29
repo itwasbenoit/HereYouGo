@@ -1,7 +1,8 @@
 import type React from 'react'
 import { useId, useState } from 'react'
 import { fitSize, type SizeRule } from '../tools/image-convert/size.ts'
-import { Slider, type Mark } from '../ui/index.ts'
+import { COLOR_STOPS, type Detail } from '../tools/video-gif/settings.ts'
+import { Segmented, Slider, type Mark } from '../ui/index.ts'
 
 export const MIN_EDGE = 16, MAX_EDGE = 16000
 const px = (n: number) => n.toLocaleString('en-US')
@@ -76,5 +77,31 @@ export function Stops({ label, stops, value, text, onChange }: { label: string; 
   const at = Math.max(0, stops.reduce((best, s, i) => (Math.abs(s - value) < Math.abs(stops[best] - value) ? i : best), 0))
   return (
     <Slider value={at} min={0} max={stops.length - 1} step={1} marks={stops.map((s, i): Mark => ({ v: i, label: text(s) }))} label={label} valueText={text(stops[at])} onChange={(i) => onChange(stops[i])} />
+  )
+}
+
+/** The look of a GIF, the same for video and for pictures: how many colours, how much flicker to ignore, dither. */
+export function GifLookFields({ colors, detail, dither, onChange }: { colors: number; detail: Detail; dither: boolean; onChange: (patch: { colors?: number; detail?: Detail; dither?: boolean }) => void }) {
+  return (<>
+    <div className="fld"><span className="fld-row"><span>Colours <b className="tnum">{colors}</b></span></span>
+      <Stops label="Number of colours" stops={COLOR_STOPS} value={colors} text={(v) => String(v)} onChange={(v) => onChange({ colors: v })} />
+    </div>
+    <Row label="Reduce flicker" info="Pictures have tiny colour changes from one frame to the next that you can barely see, but they make the GIF bigger. Higher settings ignore more of them: a smaller file that is a little less exact.">
+      <Segmented compact label="Reduce flicker" options={[{ value: 'full' as Detail, label: 'Off' }, { value: 'balanced' as Detail, label: 'Low' }, { value: 'small' as Detail, label: 'High' }]} value={detail} onChange={(v) => onChange({ detail: v })} />
+    </Row>
+    <Row label="Dither" info="A GIF can only use 256 colours. Dither mixes tiny dots of nearby colours so skies, skin and other gradients look smooth instead of banded. Turn it off for cartoons and screenshots to save a little space.">
+      <Segmented compact label="Dither" options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} value={dither ? 'on' : 'off'} onChange={(v) => onChange({ dither: v === 'on' })} />
+    </Row>
+  </>)
+}
+
+/** The colour painted under see-through areas (JPG and bars in a GIF have no see-through). */
+export function FillField({ label = 'Fill see-through areas', value, onChange, onCommit }: { label?: string; value: string; onChange: (hex: string) => void; onCommit?: () => void }) {
+  return (
+    <label className="fld-line"><span>{label}</span>
+      <span className="swatch"><span className="tnum">{value.toUpperCase()}</span>
+        <input type="color" aria-label={`${label}: colour`} value={value} onChange={(e) => onChange(e.target.value)} onBlur={onCommit} />
+      </span>
+    </label>
   )
 }
