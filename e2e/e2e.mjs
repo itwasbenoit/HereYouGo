@@ -28,8 +28,8 @@ await page.keyboard.press('Escape')
 await page.waitForSelector('.stage .crop-stage img, .stage .canvas img', { timeout: 30000 }) // the file itself is shown before converting
 assert.match(await page.textContent('.stage .stats'), /File size.*KB/, 'file facts are visible')
 // images start converting on their own, with the best format already chosen
+await page.waitForSelector('.dl-bar .btn-ink:not([disabled])', { timeout: 60000 }) // the Save button comes alive when every picture is done
 await page.click('.file-pick')
-await page.waitForFunction(() => document.querySelectorAll('.file-menu .file-st.done').length === 6, null, { timeout: 60000 })
 await page.click('.file-menu .file-row:first-child .file-opt')
 assert.match(await page.textContent('.stage .stats'), /File size.*KB/, 'facts follow the New view')
 const details = await page.$$eval('.fact-list > div', (d) => d.map((x) => x.textContent))

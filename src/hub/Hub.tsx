@@ -36,8 +36,8 @@ import { enlargeFactor, isResized } from '../tools/image-convert/size.ts'
 import { editedSize, isEdited, type Edit } from '../tools/image-convert/edit.ts'
 import { AiStep } from './AiStep.tsx'
 import { Sort, sortChoices, type Focus } from './Sort.tsx'
-import { ColoursField, FillField, QUALITY_MARKS, SizeField } from './Fields.tsx'
-import { SizeChange, Slider } from '../ui/index.ts'
+import { ColoursField, FillField, QUALITY_MARKS, Row, SizeField } from './Fields.tsx'
+import { Segmented, SizeChange, Slider } from '../ui/index.ts'
 
 const GifBench = lazy(() => import('./GifBench.tsx').then((m) => ({ default: m.GifBench })))
 const MediaBench = lazy(() => import('./MediaBench.tsx').then((m) => ({ default: m.MediaBench })))
@@ -73,7 +73,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const items = useMemo(() => (activeFocus ? all.filter((i) => inFocus(i, activeFocus)) : all), [all, activeFocus]) // eslint-disable-line react-hooks/exhaustive-deps
   const [chosen, setChosen] = useState<Record<string, Choice>>({})
   const [prefs] = useState(loadPrefs)
-  const [opts, setOpts] = useState<Omit<ConvertOptions, 'to'>>(() => { const p = loadPrefs(); return { quality: p.quality, background: p.background, maxEdge: p.maxEdge, colors: 0, scale: tool?.ai?.scale } })
+  const [opts, setOpts] = useState<Omit<ConvertOptions, 'to'>>(() => { const p = loadPrefs(); return { quality: p.quality, background: p.background, maxEdge: p.maxEdge, colors: 0, scale: tool?.ai?.scale, keepMeta: p.keepMeta } })
   // Smart edits (remove or blur the background, make bigger) run first; everything else works on their result.
   const ai = useRef<AiPipeline>(null as unknown as AiPipeline)
   ai.current ??= new AiPipeline()
@@ -374,8 +374,9 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const jobTargets = new Set(items.map((i) => i.job?.to).filter(Boolean))
   const anyAlpha = items.some((i) => i.meta?.alpha)
   const sel = items.find((i) => i.id === selId)
-  const hasGps = items.some((i) => i.meta?.gps), hasCamera = items.some((i) => i.meta?.make || i.meta?.model || i.meta?.taken)
-  const privateCount = items.filter((i) => i.meta?.gps || i.meta?.make || i.meta?.model || i.meta?.taken).length
+  const hasGps = items.some((i) => i.meta?.gps)
+  /** some picture carries its date, camera or location: then keeping or leaving them out is a choice */
+  const hasDetails = items.some((i) => i.meta?.gps || i.meta?.make || i.meta?.model || i.meta?.taken)
   const before = done.reduce((n, i) => n + i.file.size, 0)
   const grew = done.length === 1 && !!done[0].job?.out && !done[0].job.out.same && done[0].job.out.blob.size > done[0].file.size * 1.05 && (done[0].job.to === 'jpeg' || done[0].job.to === 'webp')
   const after = done.reduce((n, i) => n + (i.job?.out?.blob.size ?? 0), 0)
@@ -506,7 +507,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
                   disabled={!!working || !done.length}
                   onClick={() => (done.length > 1 ? void downloadAll() : done[0]?.job?.out && download(done[0].job.out.blob, done[0].job.out.name))}
                   secondary={done.length > 1 && selOut && !working ? <button type="button" className="link solo" onClick={() => download(selOut.blob, selOut.name)}>Just {selOut.name}</button> : undefined}
-                  note={<>{grew && <p className="warn-note">This file is bigger than the original. Lower the Quality to make it smaller.</p>}{privateCount > 0 ? <p className="trust-line"><span aria-hidden="true">✓</span> {hasGps ? 'Location' : 'Camera details'}{hasGps && hasCamera ? ' and camera details' : ''} {hasGps && !hasCamera && privateCount === 1 ? 'was' : 'were'} removed from the new {privateCount === 1 ? 'file' : 'files'}.</p> : null}</>}
+                  note={<>{grew && <p className="warn-note">This file is bigger than the original. Lower the Quality to make it smaller.</p>}</>}
                 />
               )}
             </div>
@@ -538,6 +539,12 @@ export function Hub({ tool }: { tool?: ToolDef }) {
                     {jobTargets.has('png') && <ColoursField value={opts.colors ?? 0} onChange={(v) => setOpt({ colors: v }, false)} onCommit={settle} />}
                     <SizeField rule={opts} dims={shownDims} many={items.length > 1} max={maxBig} onChange={(r) => setOpt(r, false)} onCommit={settle} />
                     {!aiSupported() && fillField}
+                    {hasDetails && (jobTargets.has('jpeg') || jobTargets.has('png')) && (
+                      <Row label="Photo details" info="Photos can carry the date, the camera and where they were taken. Remove leaves all of that out of the new file. Keep copies it over, so anyone you send the file to can see it. WebP files cannot keep them.">
+                        <Segmented compact label="Photo details" options={[{ value: 'remove', label: 'Remove' }, { value: 'keep', label: 'Keep' }]} value={opts.keepMeta ? 'keep' : 'remove'} onChange={(v) => setOpt({ keepMeta: v === 'keep' }, true)} />
+                      </Row>
+                    )}
+                    {hasDetails && opts.keepMeta && hasGps && <small className="muted">The new files include where the photos were taken.</small>}
                   </div>
                 </Step>
               )}

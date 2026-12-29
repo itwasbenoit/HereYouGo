@@ -558,3 +558,12 @@ html{scroll-padding-bottom:120px}
   .stage-acts .ico{background:#efe9da;color:var(--ink);width:44px;height:44px}
   .stage-acts .add-ico input{font-size:0}
 }
+@media (pointer:coarse){.info-btn{position:relative}.info-btn::after{content:"";position:absolute;inset:-12px}}
+
+/* the file list opens across the whole card on a phone, so nothing is cut off at the edge */
+@media (max-width:900px){
+  .stage-id{position:relative}.stage-text{position:static}
+  .file-menu{left:0;right:0;min-width:0;max-width:none;max-height:min(340px,50dvh)}
+  .file-opt-name{font-size:.95rem}
+  .file-row .ico{width:44px;height:44px;font-size:1.5rem;color:var(--ink2)}
+}

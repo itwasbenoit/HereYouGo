@@ -3,10 +3,11 @@ import { IconButton, Thumb } from '../ui/index.ts'
 import { acceptAttr } from '../tools/image-convert/formats.ts'
 import type { StageItem } from './Stage.tsx'
 
+/** Only what needs attention: still working, or failed. A tick on every finished row would be noise, since nearly all of them are. */
 const Status = ({ s }: { s: StageItem['status'] }) =>
-  s === 'idle' ? null : (
-    <span className={`file-st ${s}`} aria-label={s === 'done' ? 'Ready' : s === 'working' ? 'Working' : 'Failed'}>
-      {s === 'working' ? <span className="spin" aria-hidden="true" /> : s === 'done' ? '✓' : '!'}
+  s === 'idle' || s === 'done' ? null : (
+    <span className={`file-st ${s}`} aria-label={s === 'working' ? 'Working' : 'Failed'}>
+      {s === 'working' ? <span className="spin" aria-hidden="true" /> : '!'}
     </span>
   )
 

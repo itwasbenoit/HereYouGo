@@ -2,6 +2,7 @@
 // Decode chain: native first (free, hardware-fast, Safari reads HEIC itself), WASM only when native fails.
 import { cropRect, isFullCrop, turnedSize, type Crop, type Turn } from './edit.ts'
 import { fitSize } from './size.ts'
+import { keepDetails } from './exif.ts'
 import { FORMATS, sniff, type ImageFormat, type OutputFormat } from './formats.ts'
 
 export interface ConvertOptions {
@@ -20,6 +21,8 @@ export interface ConvertOptions {
   rotate?: Turn
   /** a piece to keep, as fractions of the turned picture */
   crop?: Crop
+  /** copy the original's date, camera and location into the new file (JPG and PNG). Off: they are left out. */
+  keepMeta?: boolean
 }
 
 export interface ConvertResult {
@@ -90,16 +93,17 @@ export async function convertImage(file: Blob, o: ConvertOptions): Promise<Conve
   bitmap.close()
 
   const mime = FORMATS[o.to].mime
+  const details = (b: Blob) => (o.keepMeta ? keepDetails(b, file, o.to, w, h) : Promise.resolve(b))
   if (o.to === 'png' && o.colors && o.colors > 0) {
     const { default: UPNG } = await import('upng-js') // small pure-JS encoder, loaded only when colours are reduced
     const px = ctx.getImageData(0, 0, w, h)
     const png = UPNG.encode([px.data.buffer as ArrayBuffer], w, h, Math.max(2, Math.min(256, o.colors)))
-    return { blob: new Blob([png], { type: mime }), from, decoder, width: w, height: h, srcWidth, srcHeight }
+    return { blob: await details(new Blob([png], { type: mime })), from, decoder, width: w, height: h, srcWidth, srcHeight }
   }
   const blob = await canvas.convertToBlob({ type: mime, quality: o.quality })
   // Safari silently returns a PNG when asked for WebP. Never hand that back labelled as WebP.
   if (blob.type !== mime) {
     throw new ConvertError('encode-unsupported', `This browser cannot create ${FORMATS[o.to].label} files. Pick JPG or PNG.`)
   }
-  return { blob, from, decoder, width: w, height: h, srcWidth, srcHeight }
+  return { blob: await details(blob), from, decoder, width: w, height: h, srcWidth, srcHeight }
 }
