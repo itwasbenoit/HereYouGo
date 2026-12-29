@@ -5,10 +5,10 @@ import { addTurn, isEdited, turnCrop, turnedSize, type Crop, type Edit, type Tur
 import { fitRatio, handleOffset, moveBox, resizeBox, scaleBox, type Box, type Handle } from './cropMath.ts'
 import { Segmented } from '../ui/index.ts'
 
-type Preset = 'free' | 'original' | '1:1' | '4:3' | '3:2' | '16:9' | '4:5'
+type Preset = 'free' | 'original' | '1:1' | '4:3' | '3:2' | '16:9'
 const PRESETS: { value: Preset; label: string; r?: number }[] = [
   { value: 'free', label: 'Free' }, { value: 'original', label: 'Original' }, { value: '1:1', label: '1:1', r: 1 },
-  { value: '4:3', label: '4:3', r: 4 / 3 }, { value: '3:2', label: '3:2', r: 3 / 2 }, { value: '16:9', label: '16:9', r: 16 / 9 }, { value: '4:5', label: '4:5', r: 5 / 4 },
+  { value: '4:3', label: '4:3', r: 4 / 3 }, { value: '3:2', label: '3:2', r: 3 / 2 }, { value: '16:9', label: '16:9', r: 16 / 9 },
 ]
 const HANDLES: Exclude<Handle, 'move'>[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 const px = (n: number) => Math.round(n).toLocaleString('en-US')
