@@ -28,15 +28,15 @@
   <img src="docs/images/home.png" alt="HereYouGo home page" width="860">
 </p>
 
-Search for "HEIC to JPG" or "merge PDF" and you get sites that want your files uploaded, cap you at a couple of conversions, watermark the result, bury the button under ads or ask you to sign up first. Their privacy policies say your files are deleted after an hour. You can't check that.
+Search for "HEIC to JPG" or "merge PDF" and you get sites that want your files **uploaded**, cap you at a couple of conversions, **watermark** the result, bury the button under **ads** or ask you to **sign up** first. Their privacy policies say your files are deleted after an hour. *You can't check that.*
 
-HereYouGo does the same jobs in your browser tab. Nothing is sent anywhere, because there is no server to send it to.
+HereYouGo does the same jobs **in your browser tab**. Nothing is sent anywhere, because *there is no server to send it to*.
 
 ## Keeping it free
 
-HereYouGo is a side project. It has no ads, no premium plan and no limits, and it stays that way. There are no servers to pay for, since your computer does the work. The only costs are the domain and my time.
+HereYouGo is a side project. It has **no ads, no premium plan and no limits**, and it stays that way. There are no servers to pay for, since *your computer does the work*. The only costs are the domain and my time.
 
-If it saved you some trouble, you can say thanks with a coffee. It's optional, and the app is the same for everyone.
+If it saved you some trouble, you can say thanks with a coffee. It's **optional**, and the app is the same for everyone.
 
 <p align="center">
   <a href="https://paypal.me/itwasbenoit"><b>☕ Buy me a coffee</b></a>
@@ -49,12 +49,12 @@ If it saved you some trouble, you can say thanks with a coffee. It's optional, a
 - **Video and sound:** MP4, WebM, GIF, MP3, M4A and WAV. Trim, crop, resize.
 - **Archives:** open ZIP, RAR, 7z, TAR, GZ, ISO and CAB. Make ZIPs.
 - **AI, on your device:** remove a background, make a picture 2x or 4x bigger. The models download once and are cached.
-- **Drop anything:** drop a mix of files and it offers what fits each one.
+- **Drop anything:** drop a *mix* of files and it offers what fits each one.
 
 ## Principles
 
-- Nothing is uploaded. The page has a strict Content Security Policy, so the browser itself blocks requests to other origins.
-- No accounts, no limits, no watermarks, no ads, no tracking.
+- **Nothing is uploaded.** The page has a strict Content Security Policy, so *the browser itself* blocks requests to other origins.
+- **No** accounts, limits, watermarks, ads or tracking.
 
 ## Contributing
 
