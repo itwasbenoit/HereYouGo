@@ -40,12 +40,6 @@ OCR and transcription are planned.
 - When the browser can't do something (Safari can't encode WebP, no browser makes HEIC), the app says so.
 - Free, and MIT licensed.
 
-## Checking the privacy claim
-
-Every page ships a Content Security Policy with `connect-src 'self'`, so the browser blocks requests to other origins. Fonts, WASM and the AI models are all served from the same origin. The "Stays on your device" badge shows how many bytes the page has sent, which is zero. The end-to-end tests run real Chromium and WebKit and fail on any request to another origin, any non-GET request or any CSP violation.
-
-You can also open the network tab, drop a file and watch.
-
 ## Under the hood
 
 React 19, TypeScript and Vite. The work runs in Web Workers.
