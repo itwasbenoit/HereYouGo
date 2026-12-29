@@ -1,25 +1,48 @@
-<div align="center">
+<p align="center">
+  <a href="https://hereyougo.pages.dev">
+    <img src="public/favicon.svg" width="72" height="72" alt="HereYouGo">
+  </a>
+</p>
 
-<img src="public/favicon.svg" width="64" height="64" alt="">
+<h1 align="center">HereYouGo</h1>
 
-# HereYouGo
+<p align="center">
+  Convert, compress and edit photos, PDFs, video, sound and archives.<br>
+  Free, no ads, and your files never leave your device.
+</p>
 
-Free file tools that run in your browser. Your files never leave your device.
+<p align="center">
+  <a href="https://hereyougo.pages.dev"><b>Open the app</b></a> ·
+  <a href="#keeping-it-free">Support</a> ·
+  <a href="DEVELOPMENT.md">Development</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-FDCD3A?style=flat-square&labelColor=1a1a1a)](LICENSE)
-[![Buy me a coffee](https://img.shields.io/badge/%E2%98%95-buy%20me%20a%20coffee-FDCD3A?style=flat-square&labelColor=1a1a1a)](https://paypal.me/itwasbenoit)
+<p align="center">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-FDCD3A?labelColor=1a1a1a"></a>
+  <a href="https://github.com/itwasbenoit/HereYouGo/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/itwasbenoit/HereYouGo?style=flat&labelColor=1a1a1a&color=FDCD3A"></a>
+  <a href="https://paypal.me/itwasbenoit"><img alt="Buy me a coffee" src="https://img.shields.io/badge/%E2%98%95-buy%20me%20a%20coffee-FDCD3A?labelColor=1a1a1a"></a>
+</p>
 
-[**Open the app**](https://hereyougo.pages.dev)
+<p align="center">
+  <img src="docs/images/home.png" alt="HereYouGo home page" width="860">
+</p>
 
-<img src="docs/images/home.png" alt="HereYouGo home page" width="860">
+Search for "HEIC to JPG" or "merge PDF" and you get sites that want your files uploaded, cap you at a couple of conversions, watermark the result, bury the button under ads or ask you to sign up first. Their privacy policies say your files are deleted after an hour. You can't check that.
 
-</div>
+HereYouGo does the same jobs in your browser tab. Nothing is sent anywhere, because there is no server to send it to.
 
-## Why
+## Keeping it free
 
-Search for "HEIC to JPG" or "merge PDF" and you get sites that want you to upload your files, cap you at a couple of conversions, watermark the output, bury the button under ads, or ask you to sign up first. Their privacy policies say they delete your files after an hour. You can't check that.
+HereYouGo is a side project. It has no ads, no premium plan and no limits, and it stays that way. There are no servers to pay for, since your computer does the work. The only costs are the domain and my time.
 
-These are small jobs, and your browser can do them. So that's what this does. There is no server to upload to.
+If it saved you some trouble, you can say thanks with a coffee. It's optional, and the app is the same for everyone.
+
+<p align="center">
+  <a href="https://paypal.me/itwasbenoit"><b>☕ Buy me a coffee</b></a>
+</p>
+
+Starring the repo helps too.
 
 ## What it does
 
@@ -28,25 +51,19 @@ These are small jobs, and your browser can do them. So that's what this does. Th
 - **Video and sound:** MP4, WebM, GIF, MP3, M4A and WAV. Trim, crop, resize.
 - **Archives:** open ZIP, RAR, 7z, TAR, GZ, ISO and CAB. Make ZIPs.
 - **AI, on your device:** remove a background, make a picture 2x or 4x bigger. The models download once and are cached.
-
-Drop a mix of files and it offers what fits each one. Common jobs also have their own URL (`/heic-to-jpg/`, `/merge-pdf/`, `/video-to-gif/`), but it's one app.
+- **Drop anything:** drop a mix of files and it offers what fits each one. Common jobs also have their own URL (`/heic-to-jpg/`, `/merge-pdf/`, `/video-to-gif/`).
 
 OCR and transcription are planned.
 
 ## Principles
 
-- Nothing is uploaded.
+- Nothing is uploaded. The page has a strict Content Security Policy, so the browser itself blocks requests to other origins.
 - No accounts, no limits, no watermarks, no ads, no tracking.
-- When the browser can't do something (Safari can't encode WebP, no browser makes HEIC), the app says so.
-- Free, and MIT licensed.
-
-## Support
-
-It's free and stays free. There's nothing to pay for except the domain, since your computer does the work. If it saved you some trouble, you can [buy me a coffee](https://paypal.me/itwasbenoit).
+- When a browser can't do something (Safari can't encode WebP, no browser makes HEIC), the app says so.
 
 ## Contributing
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) to run it locally and [CONTRIBUTING.md](CONTRIBUTING.md) for the rules. Security issues go through [SECURITY.md](SECURITY.md).
+To run it locally, see [DEVELOPMENT.md](DEVELOPMENT.md). The rules are in [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues through [SECURITY.md](SECURITY.md).
 
 ## Licence
 
