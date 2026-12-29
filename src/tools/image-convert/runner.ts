@@ -3,7 +3,7 @@ import type { ConvertOptions } from './convert.ts'
 import type { WorkerRequest, WorkerResponse } from './convert.worker.ts'
 import type { ImageFormat } from './formats.ts'
 
-export interface RunResult { blob: Blob; from: ImageFormat | null; decoder: 'native' | 'wasm'; width: number; height: number }
+export interface RunResult { blob: Blob; from: ImageFormat | null; decoder: 'native' | 'wasm'; width: number; height: number; srcWidth: number; srcHeight: number }
 export class RunError extends Error { code: string; constructor(code: string, m: string) { super(m); this.code = code } }
 
 interface Job { id: number; file: File; options: ConvertOptions; resolve: (r: RunResult) => void; reject: (e: Error) => void }
@@ -34,7 +34,7 @@ export class ConvertPool {
       if (!job) return
       this.active.delete(m.id)
       this.idle.push(w)
-      if (m.kind === 'done') job.resolve({ blob: m.blob, from: m.from as ImageFormat | null, decoder: m.decoder, width: m.width, height: m.height })
+      if (m.kind === 'done') job.resolve({ blob: m.blob, from: m.from as ImageFormat | null, decoder: m.decoder, width: m.width, height: m.height, srcWidth: m.srcWidth, srcHeight: m.srcHeight })
       else job.reject(new RunError(m.code, m.message))
       this.pump()
     }

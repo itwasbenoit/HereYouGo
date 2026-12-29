@@ -1,0 +1,1 @@
+{ "ignorePatterns": [".agents/**", ".impeccable/**", "dist/**", "mockups/**", "node_modules/**"] }

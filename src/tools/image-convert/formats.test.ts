@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { outputName, sniff, uniqueNames } from './formats.ts'
+import { acceptAttr, INPUTS, pickerTypes, outputName, sniff, uniqueNames } from './formats.ts'
 
 const bytes = (...n: (number | string)[]) => new Uint8Array(n.flatMap((x) => (typeof x === 'string' ? [...x].map((c) => c.charCodeAt(0)) : [x])))
 
@@ -27,5 +27,19 @@ describe('names', () => {
   })
   it('de-duplicates zip entries', () => {
     expect(uniqueNames(['a.jpg', 'A.jpg', 'b.jpg', 'a.jpg'])).toEqual(['a.jpg', 'A (2).jpg', 'b.jpg', 'a (3).jpg'])
+  })
+})
+
+describe('file picker filter', () => {
+  it('offers exactly what we can convert, with HEIC spelled out for systems that do not know it', () => {
+    const a = acceptAttr().split(',')
+    for (const x of ['image/heic', '.heic', '.heif', 'image/heif', 'image/webp', '.avif', 'image/png', '.jpg', '.jpeg']) expect(a).toContain(x)
+    expect(a.some((x) => x.includes('pdf') || x.includes('video') || x.includes('zip'))).toBe(false)
+    expect(INPUTS).toContain('heic')
+  })
+  it('gives the native picker the same list', () => {
+    const accept = pickerTypes()[0].accept
+    expect(Object.keys(accept)).toContain('image/heic')
+    expect(accept['image/jpeg']).toEqual(expect.arrayContaining(['.jpg', '.jpeg']))
   })
 })

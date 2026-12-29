@@ -1,6 +1,5 @@
-@import '@fontsource-variable/public-sans';
-@import '@fontsource/barlow-semi-condensed/600.css';
-@import '@fontsource/barlow-semi-condensed/700.css';
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/hanken-grotesk';
 @import './tokens.css';
 @import './base.css';
 @import './ui.css';

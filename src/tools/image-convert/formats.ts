@@ -54,3 +54,16 @@ export function uniqueNames(names: string[]): string[] {
     return dot > 0 ? `${n.slice(0, dot)} (${count})${n.slice(dot)}` : `${n} (${count})`
   })
 }
+
+/** Formats we can read AND do something useful with today. The file picker offers exactly these. */
+export const INPUTS: ImageFormat[] = ['heic', 'jpeg', 'png', 'webp', 'avif', 'gif', 'bmp']
+
+/** Value for <input accept>. HEIC is listed explicitly, by type and extension, because some systems do not know its type. */
+export const acceptAttr = () =>
+  [...INPUTS.flatMap((f) => [FORMATS[f].mime, `.${FORMATS[f].ext}`]), 'image/heif', '.heif', '.jpeg'].join(',')
+
+/** Same list in the shape showOpenFilePicker wants. */
+export const pickerTypes = () => [{
+  description: 'Photos and images',
+  accept: Object.fromEntries([...INPUTS.map((f) => [FORMATS[f].mime, [`.${FORMATS[f].ext}`, ...(f === 'jpeg' ? ['.jpeg'] : []), ...(f === 'heic' ? ['.heif'] : [])]]), ['image/heif', ['.heif']]]) as Record<string, string[]>,
+}]
