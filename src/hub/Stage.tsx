@@ -3,8 +3,9 @@ import { formatGps, type FileMeta } from '../lib/metadata.ts'
 import type { Preview } from './preview.ts'
 import { Cropper } from './Cropper.tsx'
 import { type Edit } from '../tools/image-convert/edit.ts'
-import { Facts, FormatPill, SizeChange, type Fact } from '../ui/index.ts'
+import { Facts, SizeChange, type Fact } from '../ui/index.ts'
 import { Stat, Stats, StageFrame } from '../ui/Stage.tsx'
+import { FileBar, type FileBarProps } from './FileBar.tsx'
 
 export interface StageItem {
   id: string; name: string; size: number; meta?: FileMeta
@@ -20,26 +21,21 @@ export interface StageItem {
 }
 
 const kindWord = (m?: FileMeta) => (m ? formatName(m.kind.format) : '')
-const mp = (w: number, h: number) => `${((w * h) / 1e6).toFixed(1)} MP`
 
 /** The file itself, big. This is what the person came with, so it is the first thing they see. */
-export function Stage({ item, view, onView, onEdit }: {
-  item: StageItem; view: 'new' | 'original'; onView: (v: 'new' | 'original') => void; onEdit: (e: Edit | undefined) => void
+export function Stage({ item, view, onView, onEdit, bar }: {
+  item: StageItem; view: 'new' | 'original'; onView: (v: 'new' | 'original') => void; onEdit: (e: Edit | undefined) => void; /** the other files, add and remove: see FileBar */ bar: Pick<FileBarProps, 'items' | 'selected' | 'onSelect' | 'onRemove' | 'onAdd' | 'extra'>
 }) {
   const m = item.meta
   const out = item.out
-  // The stats and details always describe the result once there is one. The picture is either the editor or the result.
-  const showNew = !!out && !out.same
+  // The facts describe what is on screen: the original while editing, and what changed once you look at the result.
   const showResult = !!out && !out.same && view === 'new'
   const src = showResult ? out!.url : item.preview?.url
   const origDims = m?.width && m?.height ? [m.width, m.height] : item.preview ? [item.preview.width, item.preview.height] : undefined
 
   // The stats strip always describes the picture you are looking at, and says what changed.
-  const origFmt = kindWord(m)
-  const fmt = showNew ? (item.to ?? '') : origFmt
-  const dims: [number, number] | undefined = showNew ? (out!.w ? [out!.w, out!.h] : origDims as [number, number] | undefined) : (origDims as [number, number] | undefined)
-  const resized = showNew && dims && origDims && (dims[0] !== origDims[0] || dims[1] !== origDims[1])
-  const bytes = showNew ? out!.size : item.size
+  const dims: [number, number] | undefined = showResult ? (out!.w ? [out!.w, out!.h] : origDims as [number, number] | undefined) : (origDims as [number, number] | undefined)
+  const resized = showResult && dims && origDims && (dims[0] !== origDims[0] || dims[1] !== origDims[1])
 
   // Extra details: only what the headline does not already say.
   const canCrop = !!item.dims && !!item.preview?.url && m?.kind.family === 'image'
@@ -48,9 +44,6 @@ export function Stage({ item, view, onView, onEdit }: {
     ['Camera', [m?.make, m?.model].filter(Boolean).join(' ') || undefined],
     ['Location', m?.gps ? formatGps(m.gps) : undefined],
     ['Colours', m?.colorProfile],
-    ['See-through', m?.alpha ? 'Yes' : undefined],
-    ['Animated', m?.animated ? 'Yes' : undefined],
-    ['Needs turning upright', m?.rotated ? 'Yes' : undefined],
   ]
   const facts: Fact[] = extra.flatMap(([label, value]) => (value ? [{ label, value }] : []))
 
@@ -61,15 +54,14 @@ export function Stage({ item, view, onView, onEdit }: {
     </div>
   ) : undefined
   const stats = (
-    <Stats id={showNew ? 'new' : 'old'}>
-      {fmt && <Stat label="Format"><FormatPill format={fmt} />{showNew && origFmt && <small>from {origFmt}</small>}</Stat>}
-      {dims && <Stat label="Dimensions"><b>{dims[0]} × {dims[1]}</b><small>{resized && origDims ? `was ${origDims[0]} × ${origDims[1]}` : mp(dims[0], dims[1])}</small></Stat>}
-      <Stat label="File size">{showNew ? <SizeChange before={item.size} after={out!.size} /> : <SizeChange before={bytes} />}</Stat>
+    <Stats id={showResult ? 'new' : 'old'}>
+      {dims && <Stat label="Dimensions"><b>{dims[0]} × {dims[1]}</b>{resized && origDims && <small>was {origDims[0]} × {origDims[1]}</small>}</Stat>}
+      <Stat label="File size"><SizeChange before={showResult ? out!.size : item.size} /></Stat>
     </Stats>
   )
 
   return (
-    <StageFrame title={out ? out.name : item.name} aside={aside} stats={stats}>
+    <StageFrame top={<FileBar {...bar} title={out ? out.name : item.name} stats={stats} aside={aside} />}>
       {canCrop && !showResult ? (
         <Cropper key={item.id} src={item.preview!.url} width={item.dims![0]} height={item.dims![1]} edit={item.edit} busy={item.status === 'working'} onChange={onEdit} />
       ) : (

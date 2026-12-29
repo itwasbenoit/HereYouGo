@@ -45,6 +45,19 @@ function framing(track: { rotation: number; displayWidth: number; displayHeight:
   }
 }
 
+/** A small still from the start of the video, for its file card. */
+export async function posterOf(file: File): Promise<Blob | null> {
+  const { input, track } = await open(file)
+  try {
+    const w = 120, h = Math.max(1, Math.round((w * track.displayHeight) / track.displayWidth))
+    const f = await new CanvasSink(track, { width: w, height: h, fit: 'fill' }).getCanvas(0)
+    if (!f) return null
+    const c = document.createElement('canvas'); c.width = w; c.height = h
+    c.getContext('2d')!.drawImage(f.canvas as CanvasImageSource, 0, 0)
+    return await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.8))
+  } catch { return null } finally { input.dispose() }
+}
+
 export interface RenderResult { blob: Blob; width: number; height: number; frames: number; seconds: number }
 export type Progress = (done: number, of: number, phase: 'colours' | 'frames') => void
 

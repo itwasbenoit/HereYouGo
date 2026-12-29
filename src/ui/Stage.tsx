@@ -1,20 +1,16 @@
 import type { ReactNode } from 'react'
 
-/** The frame every media type shows its file in: a title, a strip of facts, then whatever the tool needs. */
-export function StageFrame({ title, aside, stats, children, label = 'Your file' }: { title: string; aside?: ReactNode; stats?: ReactNode; children: ReactNode; label?: string }) {
+/** The frame every media type shows its file in: `top` (the file bar) says what it is, then whatever the tool needs. */
+export function StageFrame({ top, children, label = 'Your file' }: { top: ReactNode; children: ReactNode; label?: string }) {
   return (
     <section className="stage" aria-label={label}>
-      <div className="stage-head">
-        <div className="stage-title"><h2 title={title}>{title}</h2></div>
-        {aside}
-      </div>
-      {stats}
+      {top}
       {children}
     </section>
   )
 }
 
-/** The compact strip of tiles under the title ("PDF · 3 pages · 120 KB"). */
+/** The facts about the file, as one quiet line: "PDF · 3 pages · 120 KB". */
 export function Stats({ children, id }: { children: ReactNode; id?: string }) {
   return <dl className="stats" aria-live="polite" key={id}>{children}</dl>
 }

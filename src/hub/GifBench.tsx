@@ -2,16 +2,16 @@ import type React from 'react'
 import { useCallback, useId, useEffect, useMemo, useRef, useState } from 'react'
 import { download, formatBytes } from '../lib/files.ts'
 import type { FileMeta } from '../lib/metadata.ts'
-import { acceptAttr } from '../tools/image-convert/formats.ts'
 import { runGif, type GifRun } from '../tools/video-gif/runner.ts'
-import { probeVideo, type VideoInfo } from '../tools/video-gif/render.ts'
+import { posterOf, probeVideo, type VideoInfo } from '../tools/video-gif/render.ts'
 import {
   clampSettings, COLOR_STOPS, sourceSize, defaultSettings, FPS_STOPS, frameTimes, MAX_WIDTH, outputSize, SPEEDS, WIDTHS,
   type Detail, type GifSettings,
 } from '../tools/video-gif/settings.ts'
-import { FormatPill, RangeSlider, Segmented, SizeChange, Slider, type Mark } from '../ui/index.ts'
+import { RangeSlider, Segmented, SizeChange, Slider, type Mark } from '../ui/index.ts'
 import { Stat, Stats, StageFrame } from '../ui/Stage.tsx'
-import { FileList } from './FileList.tsx'
+import { DownloadBar } from './DownloadBar.tsx'
+import { FileBar } from './FileBar.tsx'
 import { Cropper } from './Cropper.tsx'
 import { Panel, Step } from './Panel.tsx'
 import type { StageItem } from './Stage.tsx'
@@ -79,6 +79,19 @@ export function GifBench({ sources, skipped, onAdd, onRemove, onBack }: {
     }
   }, [sources, patch])
 
+  // a small still of each video for its file card
+  const [posters, setPosters] = useState<Record<string, string>>({})
+  const posterStarted = useRef(new Set<string>())
+  const posterUrls = useRef<string[]>([])
+  useEffect(() => {
+    for (const v of sources) {
+      if (posterStarted.current.has(v.id)) continue
+      posterStarted.current.add(v.id)
+      void posterOf(v.file).then((b) => { if (!b) return; const u = URL.createObjectURL(b); posterUrls.current.push(u); setPosters((m) => ({ ...m, [v.id]: u })) })
+    }
+  }, [sources])
+  useEffect(() => () => posterUrls.current.forEach((u) => URL.revokeObjectURL(u)), [])
+
   // ---- the clip on screen ---------------------------------------------------------------------------------------
   const [src, setSrc] = useState<string>()
   useEffect(() => {
@@ -145,7 +158,7 @@ export function GifBench({ sources, skipped, onAdd, onRemove, onBack }: {
 
   const items: StageItem[] = sources.map((v) => {
     const x = entries[v.id]
-    return { id: v.id, name: v.file.name, size: v.file.size, meta: v.meta, status: x?.progress !== undefined ? 'working' : x?.out && x.madeFrom === JSON.stringify(x.s) ? 'done' : 'idle', note: x?.info ? `${secs(x.info.duration)}` : undefined }
+    return { id: v.id, name: v.file.name, size: v.file.size, meta: v.meta, preview: posters[v.id] ? ({ url: posters[v.id] } as StageItem['preview']) : undefined, status: x?.progress !== undefined ? 'working' : x?.out && x.madeFrom === JSON.stringify(x.s) ? 'done' : 'idle' }
   })
 
   /** The playing video, in whatever turn the crop screen gives it. It loops inside the chosen part. */
@@ -155,20 +168,28 @@ export function GifBench({ sources, skipped, onAdd, onRemove, onBack }: {
 
   const stage = !sel ? null : (
     <StageFrame
-      title={gifOnScreen ? out.name : sel.file.name}
-      aside={out ? (
-        <div className="seg" role="group" aria-label="View">
-          <button type="button" aria-pressed={view === 'edit'} onClick={() => setView('edit')}>Edit</button>
-          <button type="button" aria-pressed={view === 'gif'} onClick={() => setView('gif')}>Result</button>
-        </div>
-      ) : undefined}
-      stats={
+      top={
+        <FileBar
+          items={items} selected={sel.id} title={gifOnScreen ? out.name : sel.file.name}
+          onSelect={setSelId} onRemove={onRemove} onAdd={onAdd}
+          stats={
         <Stats id={gifOnScreen ? 'gif' : 'video'}>
-          <Stat label="Format"><FormatPill format={gifOnScreen ? 'gif' : sel.meta.kind.format} />{gifOnScreen && <small>from {sel.meta.kind.format.toUpperCase()}</small>}</Stat>
-          {info && <Stat label="Dimensions"><b>{gifOnScreen ? `${out.w} × ${out.h}` : `${info.width} × ${info.height}`}</b>{gifOnScreen && <small>was {info.width} × {info.height}</small>}</Stat>}
-          {info && <Stat label="Length"><b>{gifOnScreen ? secs(out.seconds) : secs(info.duration)}</b>{gifOnScreen && <small>{out.frames} frames</small>}</Stat>}
-          <Stat label="File size">{gifOnScreen ? <SizeChange before={sel.file.size} after={out.blob.size} /> : <SizeChange before={sel.file.size} />}</Stat>
+          {info && <Stat label="Dimensions"><b>{gifOnScreen ? `${out.w} × ${out.h}` : `${info.width} × ${info.height}`}</b></Stat>}
+          {info && <Stat label="Length"><b>{gifOnScreen ? secs(out.seconds) : secs(info.duration)}</b></Stat>}
+          <Stat label="File size"><SizeChange before={gifOnScreen ? out.blob.size : sel.file.size} /></Stat>
         </Stats>
+          }
+          aside={out ? (
+            <div className="seg" role="group" aria-label="View">
+              <button type="button" aria-pressed={view === 'edit'} onClick={() => setView('edit')}>Edit</button>
+              <button type="button" aria-pressed={view === 'gif'} onClick={() => setView('gif')}>Result</button>
+            </div>
+          ) : undefined}
+          extra={<>
+            {skipped > 0 && <p className="stage-note">{skipped} {skipped === 1 ? 'file was' : 'files were'} left out: only videos go here.</p>}
+            {onBack && <button type="button" className="link solo stage-note" onClick={onBack}>← Back</button>}
+          </>}
+        />
       }
     >
       {gifOnScreen || e.error || !info || !s ? (
@@ -182,7 +203,6 @@ export function GifBench({ sources, skipped, onAdd, onRemove, onBack }: {
       ) : (
         <Cropper key={sel.id} media={clip} width={info.width} height={info.height} edit={s.edit} busy={busy} onChange={(ed) => change({ edit: ed })} />
       )}
-      {out && out.blob.size > 15 * 1024 * 1024 && gifOnScreen && <p className="warn-note">This GIF is large ({formatBytes(out.blob.size)}). Many sites and chat apps refuse files over 10 to 15 MB. Try Small, fewer colours, or a shorter clip.</p>}
       {e.failed && <p className="warn-note" role="alert">{e.failed}</p>}
     </StageFrame>
   )
@@ -191,14 +211,20 @@ export function GifBench({ sources, skipped, onAdd, onRemove, onBack }: {
     <main className="bench">
       <p className="sr-only" aria-live="polite">{busy ? 'Making your GIF' : out && !stale ? `GIF ready, ${formatBytes(out.blob.size)}` : ''}</p>
       <div className="bench-grid">
-        <div className="stage-col">{stage}</div>
+        <div className="stage-col">
+          {stage}
+          {sel && (
+            <DownloadBar
+              summary={busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Making your GIF… {Math.round((e.progress ?? 0) * 100)}%</span>
+                : stale ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Updating…</span>
+                : out ? <SizeChange before={sel.file.size} after={out.blob.size} />
+                : e.error ? '' : <span className="dl-wait"><span className="spin" aria-hidden="true" />{info ? 'Making your GIF…' : 'Reading your video…'}</span>}
+              label="Download GIF" disabled={!out || busy} onClick={() => out && download(out.blob, out.name)}
+              note={out && out.blob.size > 15 * 1024 * 1024 ? <p className="warn-note">This GIF is large ({formatBytes(out.blob.size)}). Many sites and chat apps refuse files over 10 to 15 MB. Try Small, fewer colours, or a shorter clip.</p> : undefined}
+            />
+          )}
+        </div>
         <Panel>
-          <Step title={sources.length > 1 ? `Videos · ${sources.length}` : 'Video'} hint={<label className="add-link">+ Add<input type="file" multiple accept={acceptAttr()} onChange={(ev) => { onAdd([...(ev.target.files ?? [])]); ev.target.value = '' }} /></label>}>
-            <FileList items={items} selected={sel?.id ?? ''} onSelect={setSelId} onRemove={onRemove} />
-            {skipped > 0 && <p className="step-sub">{skipped} {skipped === 1 ? 'file was' : 'files were'} left out: only videos go here.</p>}
-            {onBack && <button type="button" className="link solo" onClick={onBack}>← Back</button>}
-          </Step>
-
           {s && info && (
             <>
               <Step title="Which part">
@@ -252,12 +278,6 @@ export function GifBench({ sources, skipped, onAdd, onRemove, onBack }: {
             </>
           )}
 
-          <Step title="">
-            {!e.error && !info && sel && <p className="loading"><span className="spin" aria-hidden="true" /> Reading your video…</p>}
-            <button type="button" className="btn-ink block" disabled={!out || busy} onClick={() => out && download(out.blob, out.name)}>
-              {busy ? 'Making your GIF…' : stale ? 'Updating…' : out ? `Download GIF · ${formatBytes(out.blob.size)}` : info ? 'Making your GIF…' : 'Download GIF'}
-            </button>
-          </Step>
         </Panel>
       </div>
     </main>

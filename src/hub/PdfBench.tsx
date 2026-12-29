@@ -4,14 +4,14 @@ import type { PdfAction as PdfAct } from '../tools/registry.ts'
 import { formatName } from '../lib/kinds.ts'
 import type { FileMeta } from '../lib/metadata.ts'
 import type { ConvertPool } from '../tools/image-convert/runner.ts'
-import { acceptAttr } from '../tools/image-convert/formats.ts'
 import { addTurn, type Turn } from '../tools/image-convert/edit.ts'
 import { shrinkPdf } from '../tools/pdf/compress.ts'
 import { cutsEvery, groupsFromCuts, loadPdf, mergeParts, pagesLabel, paperName, parseRanges, pickPages, type PageFit, type PageRef, type Part } from '../tools/pdf/ops.ts'
 import { canvasToBlob, drawPage, findImages, openPdf, pageSize, type Found, type PdfInfo } from '../tools/pdf/render.ts'
 import { formatTone, FormatPill, IconButton, Segmented, SizeChange, Slider } from '../ui/index.ts'
 import { Stat, Stats, StageFrame, ToolGroup } from '../ui/Stage.tsx'
-import { FileList } from './FileList.tsx'
+import { DownloadBar } from './DownloadBar.tsx'
+import { FileBar } from './FileBar.tsx'
 import type { StageItem } from './Stage.tsx'
 import { Step, Panel } from './Panel.tsx'
 import { QUALITY_MARKS } from './Fields.tsx'
@@ -267,7 +267,7 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove, onB
   const stageStats = act === 'merge'
     ? (() => { const all = pdfs.map((p) => infoOf(p.id)); const pages = all.every((x) => x?.status === 'ready') ? all.reduce((n, x) => n + (x as { info: PdfInfo }).info.numPages, 0) + pics : undefined
       return <Stats id="merge"><Stat label="Files"><b>{sources.length}</b><small>{sources.length === 1 ? 'file' : 'files'}</small></Stat>{pages !== undefined && <Stat label="Pages"><b>{pages}</b><small>{pages === 1 ? 'page' : 'pages'} in all</small></Stat>}<Stat label="File size">{fresh ? <SizeChange before={sources.reduce((n, x) => n + x.file.size, 0)} after={fresh.length} /> : <SizeChange before={sources.reduce((n, x) => n + x.file.size, 0)} />}{shrinking && <span className="spin" role="status" aria-label="Shrinking" />}</Stat></Stats> })()
-    : sel && <Stats id={sel.id}><Stat label="Format"><FormatPill format="pdf" /></Stat>{ready && <Stat label="Pages"><b>{ready.numPages} {ready.numPages === 1 ? 'page' : 'pages'}</b>{paper[sel.id] && <small>{paper[sel.id]}</small>}</Stat>}<Stat label="File size">{fresh && act === 'pages' && fresh.length < sel.file.size ? <SizeChange before={sel.file.size} after={fresh.length} /> : <SizeChange before={sel.file.size} />}{shrinking && <span className="spin" role="status" aria-label="Shrinking" />}</Stat></Stats>
+    : sel && <Stats id={sel.id}>{ready && <Stat label="Pages"><b>{ready.numPages} {ready.numPages === 1 ? 'page' : 'pages'}</b>{paper[sel.id] && <small>{paper[sel.id]}</small>}</Stat>}<Stat label="File size">{fresh && act === 'pages' && fresh.length < sel.file.size ? <SizeChange before={sel.file.size} after={fresh.length} /> : <SizeChange before={sel.file.size} />}{shrinking && <span className="spin" role="status" aria-label="Shrinking" />}</Stat></Stats>
   const stageTitle = act === 'merge' ? (sources.length === 1 ? sources[0].file.name : 'Your files, in order') : sel?.file.name ?? 'Your PDF'
   const switcher = pdfs.length > 0 && (
     <div className="seg" role="group" aria-label="View">
@@ -276,7 +276,18 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove, onB
       ))}
     </div>
   )
-  const one = (_title: string, body: React.ReactNode) => <StageFrame title={stageTitle} aside={switcher || undefined} stats={stageStats}>{body}</StageFrame>
+  const stripItems = sources.map((s): StageItem => { const inf = infoOf(s.id); return { id: s.id, name: s.file.name, size: s.file.size, meta: s.meta, preview: thumbs[s.id] ? ({ url: thumbs[s.id] } as StageItem['preview']) : undefined, status: 'idle', note: inf?.status === 'ready' ? `${inf.info.numPages} ${inf.info.numPages === 1 ? 'page' : 'pages'}` : undefined } })
+  const barProps = {
+    // Joining lists its own files on the stage, so there is nothing to switch between.
+    items: act === 'merge' ? [] : stripItems, selected: needsOne ? sel?.id ?? '' : '',
+    onSelect: (id: string) => { if (needsOne && sources.find((x) => x.id === id)?.meta.kind.family === 'pdf') { setSelId(id); setMarked([]) } },
+    onRemove, onAdd,
+    extra: <>
+      {skipped > 0 && <p className="stage-note">{skipped} {skipped === 1 ? 'file was' : 'files were'} left out: only PDFs and pictures go here.</p>}
+      {onBack && <button type="button" className="link solo stage-note" onClick={onBack}>← Back to converting pictures</button>}
+    </>,
+  }
+  const one = (_title: string, body: React.ReactNode) => <StageFrame top={<FileBar {...barProps} title={stageTitle} stats={stageStats} aside={switcher || undefined} />}>{body}</StageFrame>
   const wait = <p className="loading"><span className="spin" aria-hidden="true" /> Reading your PDF…</p>
 
   let stage: React.ReactNode
@@ -397,14 +408,12 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove, onB
     <main className="bench">
       <p className="sr-only" aria-live="polite">{busy || said || error}</p>
       <div className="bench-grid">
-        <div className="stage-col">{stage}</div>
+        <div className="stage-col">
+          {stage}
+          <DownloadBar summary={busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{busy}</span> : said || ''} label={busy || cta} disabled={!can || !!busy || locked} onClick={make}
+            note={error ? <p className="warn-note" role="alert">{error}</p> : undefined} />
+        </div>
         <Panel>
-          <Step title={sources.length > 1 ? `Files · ${sources.length}` : 'File'} hint={<><label className="add-link">+ Add<input type="file" multiple accept={acceptAttr()} onChange={(e) => { onAdd([...(e.target.files ?? [])]); e.target.value = '' }} /></label></>}>
-            <FileList items={sources.map((s): StageItem => { const inf = infoOf(s.id); return { id: s.id, name: s.file.name, size: s.file.size, meta: s.meta, preview: thumbs[s.id] ? ({ url: thumbs[s.id] } as StageItem['preview']) : undefined, status: 'idle', note: inf?.status === 'ready' ? `${inf.info.numPages} ${inf.info.numPages === 1 ? 'page' : 'pages'}` : undefined } })} selected={needsOne ? sel?.id ?? '' : ''} onSelect={(id) => { if (needsOne && sources.find((x) => x.id === id)?.meta.kind.family === 'pdf') { setSelId(id); setMarked([]) } }} onRemove={onRemove} />
-            {skipped > 0 && <p className="step-sub">{skipped} {skipped === 1 ? 'file was' : 'files were'} left out: only PDFs and pictures go here.</p>}
-            {onBack && <button type="button" className="link solo" onClick={onBack}>← Back to converting pictures</button>}
-          </Step>
-
           {showFormat && (
             <Step title="Format" hint={v === 'pictures' && f && f.items.length > 1 ? <button type="button" className="link" onClick={() => setSkip((s) => { const n = new Set(s); const all = f.items.every((x) => !n.has(`${sel!.id}:${x.id}`)); f.items.forEach((x) => (all ? n.add(`${sel!.id}:${x.id}`) : n.delete(`${sel!.id}:${x.id}`))); return n })}>{picked === f.items.length ? 'Select none' : 'Select all'}</button> : undefined}>
               <Segmented label="Format" options={[
@@ -469,11 +478,6 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove, onB
             </Step>
           ) : null}
 
-          <Step title="">
-            {error && <p className="warn-note" role="alert">{error}</p>}
-            <button type="button" className="btn-ink block" disabled={!can || !!busy || locked} onClick={make}>{busy || cta}</button>
-            {said && !busy && <p className="trust-line"><span aria-hidden="true">✓</span> {said}</p>}
-          </Step>
         </Panel>
       </div>
     </main>

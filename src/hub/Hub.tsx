@@ -10,10 +10,10 @@ import type { ConvertOptions } from '../tools/image-convert/convert.ts'
 import { acceptAttr, outputName, type OutputFormat } from '../tools/image-convert/formats.ts'
 import { ConvertPool } from '../tools/image-convert/runner.ts'
 import { probeCaps } from './caps.ts'
+import { DownloadBar } from './DownloadBar.tsx'
 import { Choose, Panel, Step } from './Panel.tsx'
 import { FormatPicker } from './FormatPicker.tsx'
 import { Stage, type StageItem } from './Stage.tsx'
-import { FileList } from './FileList.tsx'
 import { makePreview, type Preview } from './preview.ts'
 import { DragOverlay, DropArea } from './DropArea.tsx'
 import { filesFromClipboard, readDropped } from './dropped.ts'
@@ -22,7 +22,7 @@ import { History } from './History.tsx'
 import { isResized } from '../tools/image-convert/size.ts'
 import { editedSize, isEdited, type Edit } from '../tools/image-convert/edit.ts'
 import { ColoursField, QUALITY_MARKS, SizeField } from './Fields.tsx'
-import { Slider } from '../ui/index.ts'
+import { SizeChange, Slider } from '../ui/index.ts'
 import { PrivacyPill } from './Privacy.tsx'
 
 const GifBench = lazy(() => import('./GifBench.tsx').then((m) => ({ default: m.GifBench })))
@@ -276,7 +276,6 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const warns = sel?.meta && sel.job ? warningsFor(sel.meta, sel.job.to) : []
   const empty = items.length === 0
   const title = tool && empty ? (tool.engine === 'video-gif' ? 'Drop your video here' : tool.engine === 'pdf' && !tool.from ? 'Drop your PDF here' : `Drop your ${tool.from?.length === 1 ? formatName(tool.from[0]) : 'image'} files here`) : 'Drop anything.'
-  const saved = before > 0 && after < before ? Math.round((1 - after / before) * 100) : 0
   const fullDims = sel && orientedDims(sel)
   const shownDims = fullDims && editedSize(fullDims[0], fullDims[1], sel?.edit)
   const selOut = sel?.job?.status === 'done' ? sel.job.out : undefined
@@ -318,14 +317,23 @@ export function Hub({ tool }: { tool?: ToolDef }) {
         <main className="bench">
           <div className="bench-grid">
             <div className="stage-col">
-              {sel && <Stage item={toStage(sel)} view={view} onView={setView} onEdit={(e) => setEdit(sel.id, e)} />}
+              {sel && <Stage item={toStage(sel)} view={view} onView={setView} onEdit={(e) => setEdit(sel.id, e)}
+                bar={{ items: stageItems, selected: sel.id, onSelect: (id) => { setSelected(id); setView('original') }, onRemove: remove, onAdd: addFiles, }} />}
+              {hasJobs && (
+                <DownloadBar
+                  summary={working ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Converting…</span>
+                    : done.length > 1 ? <span className="dl-sum-t">{done.length} files · <SizeChange before={before} after={after} /></span>
+                    : done[0]?.job?.out ? <SizeChange before={done[0].file.size} after={done[0].job.out.blob.size} /> : ''}
+                  label={done.length > 1 ? `Download all ${done.length} (.zip)` : `Download ${done[0] ? TO_NAME[done[0].job!.to] : ''}`.trim()}
+                  disabled={!!working || !done.length}
+                  onClick={() => (done.length > 1 ? void downloadAll() : done[0]?.job?.out && download(done[0].job.out.blob, done[0].job.out.name))}
+                  secondary={done.length > 1 && selOut && !working ? <button type="button" className="link solo" onClick={() => download(selOut.blob, selOut.name)}>Just {selOut.name}</button> : undefined}
+                  note={privateCount > 0 ? <p className="trust-line"><span aria-hidden="true">✓</span> {hasGps ? 'Location' : 'Camera details'}{hasGps && hasCamera ? ' and camera details' : ''} {hasGps && !hasCamera && privateCount === 1 ? 'was' : 'were'} removed from the new {privateCount === 1 ? 'file' : 'files'}.</p> : undefined}
+                />
+              )}
             </div>
 
             <Panel>
-              <Step title={items.length > 1 ? `Files · ${items.length}` : 'File'} hint={<>{done.length > 1 && saved > 0 && <span className="saved-all">{saved}% smaller overall</span>}<label className="add-link">+ Add<input type="file" multiple accept={acceptAttr()} onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = '' }} /></label></>}>
-                <FileList items={stageItems} selected={sel?.id ?? ''} onSelect={(id) => { setSelected(id); setView('original') }} onRemove={remove} />
-              </Step>
-
               {groups.filter((g) => g.kind.family !== 'image').map((g) => (
                 <Step key={g.id} title={groups.length > 1 ? g.label : 'Convert to'}>
                   <Choose group={g} showLabel={false} chosenLabel={chosen[g.id] ? TO_NAME[chosen[g.id] as OutputFormat] : undefined} onPick={(a) => pick(g, a)} onChange={() => change(g)} />
@@ -364,15 +372,6 @@ export function Hub({ tool }: { tool?: ToolDef }) {
                 </Step>
               )}
 
-              {hasJobs && (
-                <Step title="">
-                  {done.length > 1
-                    ? <button type="button" className="btn-ink block" disabled={!!working} onClick={downloadAll}>{working ? 'Converting…' : `Download all ${done.length} (.zip)`}</button>
-                    : <button type="button" className="btn-ink block" disabled={!done.length} onClick={() => done[0]?.job?.out && download(done[0].job.out.blob, done[0].job.out.name)}>{done.length ? `Download ${TO_NAME[done[0].job!.to]}` : 'Converting…'}</button>}
-                  {done.length > 1 && selOut && !working && <button type="button" className="link solo" onClick={() => download(selOut.blob, selOut.name)}>Just {selOut.name}</button>}
-                  {privateCount > 0 && <p className="trust-line"><span aria-hidden="true">✓</span> {hasGps ? 'Location' : 'Camera details'}{hasGps && hasCamera ? ' and camera details' : ''} {hasGps && !hasCamera && privateCount === 1 ? 'was' : 'were'} removed from the new {privateCount === 1 ? 'file' : 'files'}.</p>}
-                </Step>
-              )}
             </Panel>
           </div>
         </main>

@@ -137,9 +137,8 @@ export function planGroups(files: PlanFile[], caps: Capabilities): Group[] {
 }
 
 /** Warnings worth showing BEFORE converting, per file, for a chosen target. */
-export function warningsFor(meta: FileMeta, to: OutputFormat): string[] {
+export function warningsFor(meta: FileMeta, _to: OutputFormat): string[] {
   const w: string[] = []
-  if (to === 'jpeg' && meta.alpha && meta.kind.family === 'image' && meta.kind.format !== 'gif') w.push('See-through areas become white')
   if (meta.animated) w.push('Only the first picture of the animation is kept')
   if (meta.colorProfile && /p3|display|adobe|prophoto|rec\.?\s?2020/i.test(meta.colorProfile)) w.push('Colours may look a little different')
   return w

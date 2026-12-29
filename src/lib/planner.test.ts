@@ -105,7 +105,7 @@ describe('planGroups', () => {
 describe('warnings and formatting', () => {
   it('warns before the conversion loses something', () => {
     const png = file('p', b(0x89, 'PNG', 13, 10, 26, 10), { alpha: true }).meta
-    expect(warningsFor(png, 'jpeg')).toContain('See-through areas become white')
+    expect(warningsFor(png, 'jpeg')).toEqual([]) // the fill colour option covers see-through areas
     expect(warningsFor(png, 'png')).toEqual([])
     const gif = { kind: detectKind(b('GIF89a')), animated: true }
     expect(warningsFor(gif, 'png')[0]).toMatch(/first picture/)
