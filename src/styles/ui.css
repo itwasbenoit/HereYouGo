@@ -351,3 +351,19 @@
 
 .crumb{margin:0}
 .crumb{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.crumb-note{color:var(--muted);font-size:.86rem}
+
+/* Archives: the list of what is inside, the password form */
+.arc{display:flex;flex-direction:column;gap:10px;min-width:0}
+.arc-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.arc-count{color:var(--muted);font-size:.88rem;margin-left:auto}
+.arc-find{flex:1;min-width:160px;font:600 .95rem var(--font);padding:9px 12px;border:2px solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--ink)}
+.arc-find:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+.arc-list{display:flex;flex-direction:column;max-height:min(52vh,480px);overflow:auto;border-radius:var(--r-lg);background:#efe9da;padding:4px}
+.arc-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-sm);font-size:.92rem;cursor:pointer;min-width:0}
+.arc-row:hover{background:rgba(255,255,255,.6)}.arc-head{font-weight:800;position:sticky;top:0;background:#efe9da}
+.arc-row input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--ink)}
+.arc-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.arc-name i{font-style:normal;color:var(--muted);font-weight:500}
+.arc-size{color:var(--muted);font-size:.85rem;flex:none}.arc-none{padding:16px;color:var(--muted)}
+.arc-hint{color:var(--muted);font-size:.9rem;margin:0}
+.arc-lock{display:flex;flex-direction:column;gap:10px;align-items:flex-start;padding:24px;border-radius:var(--r-lg);background:#efe9da}.arc-lock p{margin:0;color:var(--ink2)}
+.arc-lock-row{display:flex;gap:10px;flex-wrap:wrap}.arc-lock-row input{font:600 1rem var(--font);padding:10px 12px;border:2px solid var(--line);border-radius:var(--r-md)}
+.arc-lock-row .btn-ink{margin:0;padding:10px 20px}

@@ -26,8 +26,10 @@ export function formatTaken(raw: unknown): string | undefined {
 }
 
 export async function readMeta(file: File): Promise<FileMeta> {
-  const head = new Uint8Array(await file.slice(0, 64).arrayBuffer())
-  const kind = detectKind(head)
+  const head = new Uint8Array(await file.slice(0, 512).arrayBuffer())
+  let kind = detectKind(head)
+  // An ISO disc image says so 32 KB in.
+  if (kind.family === 'unknown' && file.size > 0x8006 && new TextDecoder().decode(await file.slice(0x8001, 0x8006).arrayBuffer()) === 'CD001') kind = { family: 'archive', format: 'iso' }
   const meta: FileMeta = { kind }
   if (kind.family !== 'image') return meta
 

@@ -35,6 +35,8 @@ import { SizeChange, Slider } from '../ui/index.ts'
 const GifBench = lazy(() => import('./GifBench.tsx').then((m) => ({ default: m.GifBench })))
 const MediaBench = lazy(() => import('./MediaBench.tsx').then((m) => ({ default: m.MediaBench })))
 const PdfBench = lazy(() => import('./PdfBench.tsx').then((m) => ({ default: m.PdfBench })))
+const ArchiveBench = lazy(() => import('./ArchiveBench.tsx').then((m) => ({ default: m.ArchiveBench })))
+const ZipBench = lazy(() => import('./ZipBench.tsx').then((m) => ({ default: m.ZipBench })))
 const PdfPreview = lazy(() => import('./combine/PdfPreview.tsx'))
 
 const waiting = <main className="bench"><p className="loading"><span className="spin" aria-hidden="true" /> Getting ready…</p></main>
@@ -90,12 +92,30 @@ export function Hub({ tool }: { tool?: ToolDef }) {
     setItems((xs) => [...xs, ...fresh])
     setStatus(`${files.length} ${files.length === 1 ? 'file' : 'files'} added`)
     for (const f of fresh) void readMeta(f.file).then((meta) => setItems((xs) => xs.map((x) => (x.id === f.id ? { ...x, meta } : x))))
+    return fresh.map((f) => f.id)
   }, [])
+
+  /** Files taken out of an archive carry on in the app: the archive steps aside and they open in the right workbench. */
+  const [backTo, setBackTo] = useState<{ archive: Item; ids: string[] } | null>(null)
+  const carryOn = useCallback((archiveId: string, files: File[]) => {
+    const archive = itemsRef.current.find((x) => x.id === archiveId)
+    setItems((xs) => xs.filter((x) => x.id !== archiveId))
+    const ids = addFiles(files) ?? []
+    if (archive) setBackTo({ archive, ids })
+  }, [addFiles])
+  /** Back to the archive: the files taken out go away, the archive opens again. */
+  const backToArchive = () => {
+    if (!backTo) return
+    const { archive, ids } = backTo
+    for (const id of ids) { const g = itemsRef.current.find((x) => x.id === id); if (g?.job?.out) { URL.revokeObjectURL(g.job.out.url); urls.current.delete(g.job.out.url) } runs.current.set(id, (runs.current.get(id) ?? 0) + 1) }
+    setItems((xs) => [...xs.filter((x) => !ids.includes(x.id)), { id: archive.id, file: archive.file, meta: archive.meta }])
+    setChosen({}); setSelected(null); setCombineKind(tool?.combine ?? null); setGifMode(false); setMediaMode(null); setView('original'); setBackTo(null)
+  }
 
   const dragging = useWindowDrop(addFiles)
 
   // PDFs (alone or joined with pictures) get their own workbench. Pictures going into one PDF stay on this one.
-  const showPdf = tool?.engine === 'pdf' || items.some((i) => i.meta?.kind.family === 'pdf')
+  const showPdf = tool?.archive !== 'create' && (tool?.engine === 'pdf' || items.some((i) => i.meta?.kind.family === 'pdf'))
   const pdfSources = items.filter((i): i is Item & { meta: FileMeta } => !!i.meta && (i.meta.kind.family === 'pdf' || i.meta.kind.family === 'image'))
 
   // Videos and sound open straight into their workbench, like photos and PDFs: preview, edit, then the format at the end.
@@ -106,6 +126,11 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const showGif = !showPdf && videoSources.length > 0 && !!caps?.videoDecode && !mediaMode && (gifMode || tool?.engine === 'video-gif')
   const showMedia = !showPdf && !showGif && mediaSources.length > 0 && (!!mediaMode || tool?.engine === 'media' || onlyMedia)
   const mediaStart = mediaMode ?? tool?.media
+
+  // Archives open straight into their own workbench; the "Create a ZIP" tool takes any file.
+  const archiveSources = items.filter((i): i is Item & { meta: FileMeta } => i.meta?.kind.family === 'archive')
+  const showZip = tool?.archive === 'create' && items.length > 0
+  const showArchive = !showZip && !showPdf && archiveSources.length > 0 && (tool?.engine === 'archive' || archiveSources.length === items.length)
 
   // ---- planning -----------------------------------------------------------------------------------------------------
   const groups = useMemo<Group[]>(() => (caps ? planGroups(items.filter((i) => i.meta).map((i) => ({ id: i.id, meta: i.meta! })), caps) : []), [items, caps])
@@ -256,7 +281,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const settle = () => { if (dirty.current) rerunAll() }
   const clearAll = () => {
     urls.current.forEach((u) => URL.revokeObjectURL(u)); urls.current.clear(); runs.current.clear()
-    setItems([]); setChosen({}); setSelected(null); setCombineKind(tool?.combine ?? null); setGifMode(false); setMediaMode(null); setStatus('Cleared')
+    setItems([]); setBackTo(null); setChosen({}); setSelected(null); setCombineKind(tool?.combine ?? null); setGifMode(false); setMediaMode(null); setStatus('Cleared')
   }
   /** Keep a turn or crop for one file and convert it again with it. */
   const setEdit = (id: string, edit: Edit | undefined) => {
@@ -295,7 +320,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const stageItems = items.map(toStage)
   const warns = sel?.meta && sel.job ? warningsFor(sel.meta, sel.job.to) : []
   const empty = items.length === 0
-  const title = tool && empty ? (tool.engine === 'video-gif' ? 'Drop your video here' : tool.engine === 'media' ? `Drop your ${tool.noun ?? 'video'} here` : tool.engine === 'pdf' && !tool.from ? 'Drop your PDF here' : `Drop your ${tool.from?.length === 1 ? formatName(tool.from[0]) : 'image'} files here`) : 'Drop anything.'
+  const title = tool && empty ? (tool.engine === 'video-gif' ? 'Drop your video here' : tool.engine === 'media' || tool.engine === 'archive' ? `Drop your ${tool.noun ?? 'video'} here` : tool.engine === 'pdf' && !tool.from ? 'Drop your PDF here' : `Drop your ${tool.from?.length === 1 ? formatName(tool.from[0]) : 'image'} files here`) : 'Drop anything.'
   const fullDims = sel && orientedDims(sel)
   const shownDims = fullDims && editedSize(fullDims[0], fullDims[1], sel?.edit)
   const selOut = sel?.job?.status === 'done' ? sel.job.out : undefined
@@ -333,10 +358,13 @@ export function Hub({ tool }: { tool?: ToolDef }) {
       <input ref={againInput} className="sr-only" tabIndex={-1} type="file" accept={acceptAttr()} onChange={(e) => { addFiles([...(e.target.files ?? [])], wantRef.current); e.target.value = '' }} aria-hidden="true" />
       {!empty && <h1 className="sr-only">{tool?.h1 ?? 'Your files'}</h1>}
 
+      {backTo && !empty && items.some((i) => backTo.ids.includes(i.id)) && (
+        <nav className="crumb" aria-label="Breadcrumb"><button type="button" className="link solo" onClick={backToArchive}>← Back to {backTo.archive.file.name}</button></nav>
+      )}
       {empty ? (
         <main className="empty">
           {tool && <div className="hero"><h1>{tool.h1}</h1><p>{tool.description}</p></div>}
-          <DropArea big title={title} sub={tool ? 'Your files never leave your device. Nothing is uploaded.' : 'Photos, images and PDFs: convert them, join them, split them. Turn a video into a GIF or an MP4, or take the sound out of it. Zip files are coming.'} onFiles={addFiles} heading={!tool} />
+          <DropArea big title={title} sub={tool ? 'Your files never leave your device. Nothing is uploaded.' : 'Photos, images and PDFs: convert them, join them, split them. Turn a video into a GIF or an MP4, or take the sound out of it. Open ZIP, RAR and 7z files, or make a ZIP.'} onFiles={addFiles} heading={!tool} />
           <History recs={recent} onAgain={reconvert} onRemove={dropRecent} onClear={wipeRecent} note={again} />
           <section className="trio" aria-label="Why people use HereYouGo">
             <div className="card"><h2>Never uploaded</h2><p>Your files never leave your device. They aren&rsquo;t sent to us or anyone else.</p></div>
@@ -347,6 +375,10 @@ export function Hub({ tool }: { tool?: ToolDef }) {
         </main>
       ) : showPdf ? (
         <Suspense fallback={waiting}><PdfBench sources={pdfSources} pool={pool.current} initial={tool?.action} skipped={items.filter((i) => i.meta && !pdfSources.includes(i as never)).length} onAdd={addFiles} onRemove={remove} /></Suspense>
+      ) : showZip ? (
+        <Suspense fallback={waiting}><ZipBench sources={items} onAdd={addFiles} onRemove={remove} /></Suspense>
+      ) : showArchive ? (
+        <Suspense fallback={waiting}><ArchiveBench sources={archiveSources} skipped={items.length - archiveSources.length} initial={tool?.archive === 'zip' ? 'zip' : 'file'} onAdd={addFiles} onRemove={remove} onContinue={carryOn} /></Suspense>
       ) : showMedia ? (
         <Suspense fallback={waiting}><MediaBench sources={mediaSources} skipped={items.filter((i) => i.meta && i.meta.kind.family !== 'video' && i.meta.kind.family !== 'audio').length} initial={mediaStart} gifOk={!!caps?.videoDecode} onGif={() => { setMediaMode(null); setGifMode(true) }} onAdd={addFiles} onRemove={remove} onBack={mediaMode && !onlyMedia && tool?.engine !== 'media' ? () => setMediaMode(null) : undefined} /></Suspense>
       ) : showGif ? (

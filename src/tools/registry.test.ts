@@ -19,6 +19,7 @@ describe('registry', () => {
     expect(findTool('/nope')).toBeUndefined()
     expect(findTool('/merge-pdf/')?.action).toBe('merge')
     expect(findTool('/mp4-to-mp3/')?.media?.target).toBe('mp3')
-    expect(findTool('/open-archive/')).toBeUndefined() // 'soon' tools have no page
+    expect(findTool('/open-archive/')?.archive).toBe('extract')
+    expect(findTool('/remove-background/')).toBeUndefined() // 'soon' tools have no page
   })
 })

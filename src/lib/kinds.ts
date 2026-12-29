@@ -19,6 +19,11 @@ export function detectKind(b: Uint8Array): Kind {
   if (b.length >= 6 && ascii(b, 0, 4) === 'Rar!') return { family: 'archive', format: 'rar' }
   if (at(b, 0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c)) return { family: 'archive', format: '7z' }
   if (at(b, 0x1f, 0x8b)) return { family: 'archive', format: 'gz' }
+  if (at(b, 0x42, 0x5a, 0x68)) return { family: 'archive', format: 'bz2' }
+  if (at(b, 0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00)) return { family: 'archive', format: 'xz' }
+  if (at(b, 0x28, 0xb5, 0x2f, 0xfd)) return { family: 'archive', format: 'zst' }
+  if (b.length >= 4 && ascii(b, 0, 4) === 'MSCF') return { family: 'archive', format: 'cab' }
+  if (b.length >= 262 && ascii(b, 257, 262) === 'ustar') return { family: 'archive', format: 'tar' }
   if (b.length >= 12 && ascii(b, 4, 8) === 'ftyp') {
     const brand = ascii(b, 8, 12)
     if (brand === 'qt  ') return { family: 'video', format: 'mov' }
@@ -39,7 +44,7 @@ export const kindKey = (k: Kind) => `${k.family}:${k.format}`
 const NAMES: Record<string, string> = {
   heic: 'HEIC', jpeg: 'JPG', png: 'PNG', webp: 'WebP', avif: 'AVIF', gif: 'GIF', bmp: 'BMP', pdf: 'PDF',
   mp4: 'MP4', mov: 'MOV', webm: 'WebM', mp3: 'MP3', m4a: 'M4A', wav: 'WAV', ogg: 'OGG', flac: 'FLAC',
-  zip: 'ZIP', rar: 'RAR', '7z': '7z', gz: 'GZ', unknown: 'Other',
+  zip: 'ZIP', rar: 'RAR', '7z': '7z', gz: 'GZ', bz2: 'BZ2', xz: 'XZ', zst: 'ZST', cab: 'CAB', tar: 'TAR', iso: 'ISO', unknown: 'Other',
 }
 export const formatName = (f: string) => NAMES[f] ?? f.toUpperCase()
 

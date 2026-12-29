@@ -5,7 +5,7 @@ import type { Level, Target } from './media/settings.ts'
 
 export type ToolGroup = 'images' | 'pdf' | 'audio-video' | 'archives' | 'ai'
 export type PdfAction = 'merge' | 'pages' | 'split' | 'images' | 'jpg' | 'smaller'
-export type Engine = 'image-convert' | 'pdf' | 'video-gif' | 'media'
+export type Engine = 'image-convert' | 'pdf' | 'video-gif' | 'media' | 'archive'
 
 export interface ToolDef {
   slug: string
@@ -29,6 +29,8 @@ export interface ToolDef {
   action?: PdfAction
   /** media tools: what starts selected once a file arrives */
   media?: { target: Target; level?: Level }
+  /** archive tools: open and take files out, open and save as ZIP, or make a ZIP from any files */
+  archive?: 'extract' | 'zip' | 'create'
   /** what the drop area asks for: 'video', 'sound file' */
   noun?: string
 }
@@ -109,6 +111,22 @@ function mediaTools(): ToolDef[] {
   ]
 }
 
+function archiveTools(): ToolDef[] {
+  const t = (slug: string, title: string, h1: string, description: string, archive: ToolDef['archive'], noun: string): ToolDef =>
+    ({ slug, title, h1, description: `${description} In your browser. ${PRIVATE}`, group: 'archives', status: 'live', engine: 'archive', archive, noun })
+  return [
+    t('open-archive', 'Open ZIP, RAR, 7z, TAR Files Online. Free, Private', 'Open ZIP, RAR, 7z and TAR', 'See inside an archive and take out the files you want.', 'extract', 'archive'),
+    t('extract-zip', 'Unzip Files Online: Open a ZIP. Free, Private', 'Unzip a ZIP file', 'Open a ZIP, look inside and save the files you pick.', 'extract', 'ZIP file'),
+    t('extract-rar', 'Open RAR Files Online: Extract RAR. Free, Private', 'Open a RAR file', 'Open a RAR file and save the files you pick.', 'extract', 'RAR file'),
+    t('extract-7z', 'Open 7z Files Online: Extract 7z. Free, Private', 'Open a 7z file', 'Open a 7z file and save the files you pick.', 'extract', '7z file'),
+    t('extract-tar-gz', 'Open TAR and TAR.GZ Files Online. Free, Private', 'Open TAR and TAR.GZ', 'Open a TAR, TGZ, GZ, BZ2 or XZ file and save what you pick.', 'extract', 'TAR or GZ file'),
+    t('rar-to-zip', 'RAR to ZIP Converter: Free, Private, No Upload', 'RAR to ZIP', 'Turn a RAR file into a ZIP that opens everywhere.', 'zip', 'RAR file'),
+    t('7z-to-zip', '7z to ZIP Converter: Free, Private, No Upload', '7z to ZIP', 'Turn a 7z file into a ZIP that opens everywhere.', 'zip', '7z file'),
+    t('tar-to-zip', 'TAR.GZ to ZIP Converter: Free, Private', 'TAR.GZ to ZIP', 'Turn a TAR, TGZ or GZ file into a ZIP.', 'zip', 'TAR or GZ file'),
+    t('create-zip', 'Create a ZIP File Online: Free, Private', 'Create a ZIP file', 'Put any files in one ZIP. Pick Smaller or Faster.', 'create', 'files'),
+  ]
+}
+
 export const TOOLS: ToolDef[] = [
   pair('heic', 'jpeg', {
     note: 'Works for iPhone photos. Safari converts natively; other browsers load a small HEIC decoder on first use.',
@@ -135,8 +153,8 @@ export const TOOLS: ToolDef[] = [
   ...slideshowTools(),
   ...gifTools(),
   ...mediaTools(),
+  ...archiveTools(),
   // Planned: listed on the home page, no page generated yet (docs/engine-audit-spec.md section 8).
-  { slug: 'open-archive', title: 'Open ZIP, RAR, 7z', h1: 'Open ZIP, RAR, 7z', description: 'Browse and extract archives.', group: 'archives', status: 'soon' },
   { slug: 'remove-background', title: 'Remove background', h1: 'Remove background', description: 'AI cutout on your device.', group: 'ai', status: 'soon' },
 ]
 

@@ -84,7 +84,7 @@ Safari returns a PNG when asked for WebP; `convert.ts` turns that into an error 
 
 ## Known gaps
 - EXIF/ICC metadata is not kept in output (canvas); orientation is applied. A keep/strip choice is planned.
-- Images, PDFs and video to GIF run; audio, archives and background removal are listed as "coming soon".
+- Images, PDFs, video, sound and archives run (`ArchiveBench`: open ZIP, RAR, 7z, TAR, GZ, BZ2, XZ, ISO, CAB with libarchive WASM, pick files, take out or save as ZIP; `ZipBench`: make a ZIP with fflate). RAR and 7z are open-only. Background removal is "coming soon". `e2e/archive.mjs` covers ZIP, TAR.GZ, GZ, password and ZIP creation; RAR/7z/ISO/CAB are untested (no fixtures made here).
 - Video to GIF: no text overlays yet. Videos the browser cannot decode (no ffmpeg fallback yet) are refused. Every setting change re-renders the whole GIF, so very long or large clips make the live update slow. Not tested on real phone footage or in Firefox yet.
 - PDF: password-protected files are refused (no unlock yet). PDF tools run on the main thread (pdf-lib), so a very large PDF can make the page stutter. Extracted pictures are re-encoded (JPG/PNG), not the original embedded bytes.
 - Animated GIF/WebP become one still frame. SVG input is not supported (needs the main thread, not a worker).
