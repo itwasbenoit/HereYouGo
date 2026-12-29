@@ -1,0 +1,23 @@
+/* Design tokens. Roles, not hues: components read --brand / --bad, never raw colors. */
+:root{
+  --bg:#f6f7fb;--surface:#fff;--surface2:#eceff7;
+  --ink:#10162b;--ink2:#38405c;--muted:#59627e;
+  --line:#e0e4f0;--line2:#c8cee0;
+  --brand:#1b4fd8;--brand-strong:#143eae;--on-brand:#fff;--brand-soft:#e6edfd;--brand-ink:#143eae;
+  --ok:#0f7a4a;--okbg:#e3f4ec;
+  --bad:#c0352b;--badbg:#fbeceb;
+  --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:32px;--sp-7:48px;
+  --r-sm:8px;--r-md:12px;--r-lg:16px;--r-pill:999px;
+  --font:'Public Sans Variable','Public Sans',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --display:'Barlow Semi Condensed','Arial Narrow',system-ui,sans-serif;
+  --shadow-pop:0 8px 28px rgba(16,22,43,.16);
+  --ease:cubic-bezier(.16,1,.3,1);
+  --measure:760px;--page:1080px;
+  font-family:var(--font);font-size:16px;color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0b0e1a;--surface:#131829;--surface2:#1a2036;
+  --ink:#e8ebf7;--ink2:#c0c6dd;--muted:#8f98b8;--line:#232a45;--line2:#343d5f;
+  --brand:#6f95ff;--brand-strong:#8fadff;--on-brand:#06102e;--brand-soft:#16224a;--brand-ink:#9db6ff;
+  --ok:#4fd493;--okbg:#0f2a1f;--bad:#ff7a70;--badbg:#331816;
+  --shadow-pop:0 8px 28px rgba(0,0,0,.55);color-scheme:dark}}

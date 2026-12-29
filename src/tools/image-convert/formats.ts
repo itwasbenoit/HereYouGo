@@ -1,0 +1,56 @@
+// Pure data + sniffing. No DOM, so it runs in the worker, in tests and in the build plugin.
+
+export type ImageFormat = 'jpeg' | 'png' | 'webp' | 'heic' | 'avif' | 'gif' | 'bmp'
+/** Formats a browser canvas can encode. HEIC/AVIF are decode-only on purpose (see docs/engine-audit-spec.md 2.1/2.2). */
+export type OutputFormat = 'jpeg' | 'png' | 'webp'
+
+export const FORMATS: Record<ImageFormat, { label: string; mime: string; ext: string }> = {
+  jpeg: { label: 'JPG', mime: 'image/jpeg', ext: 'jpg' },
+  png: { label: 'PNG', mime: 'image/png', ext: 'png' },
+  webp: { label: 'WebP', mime: 'image/webp', ext: 'webp' },
+  heic: { label: 'HEIC', mime: 'image/heic', ext: 'heic' },
+  avif: { label: 'AVIF', mime: 'image/avif', ext: 'avif' },
+  gif: { label: 'GIF', mime: 'image/gif', ext: 'gif' },
+  bmp: { label: 'BMP', mime: 'image/bmp', ext: 'bmp' },
+}
+
+export const OUTPUTS: OutputFormat[] = ['jpeg', 'png', 'webp']
+
+const HEIC_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1'])
+const AVIF_BRANDS = new Set(['avif', 'avis'])
+
+const ascii = (b: Uint8Array, from: number, to: number) => String.fromCharCode(...b.subarray(from, to))
+
+/** Identify an image by its magic bytes. File extensions and MIME types lie (iOS often sends HEIC with no type). */
+export function sniff(b: Uint8Array): ImageFormat | null {
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpeg'
+  if (b.length >= 8 && b[0] === 0x89 && ascii(b, 1, 4) === 'PNG') return 'png'
+  if (b.length >= 6 && ascii(b, 0, 4) === 'GIF8') return 'gif'
+  if (b.length >= 12 && ascii(b, 0, 4) === 'RIFF' && ascii(b, 8, 12) === 'WEBP') return 'webp'
+  if (b.length >= 2 && b[0] === 0x42 && b[1] === 0x4d) return 'bmp'
+  if (b.length >= 12 && ascii(b, 4, 8) === 'ftyp') {
+    const brand = ascii(b, 8, 12)
+    if (HEIC_BRANDS.has(brand)) return 'heic'
+    if (AVIF_BRANDS.has(brand)) return 'avif'
+  }
+  return null
+}
+
+/** photo.HEIC -> photo.jpg */
+export function outputName(name: string, to: OutputFormat): string {
+  const base = name.replace(/\.[^./\\]+$/, '') || 'image'
+  return `${base}.${FORMATS[to].ext}`
+}
+
+/** Make names unique inside one zip: a.jpg, a (2).jpg, ... */
+export function uniqueNames(names: string[]): string[] {
+  const seen = new Map<string, number>()
+  return names.map((n) => {
+    const key = n.toLowerCase()
+    const count = (seen.get(key) ?? 0) + 1
+    seen.set(key, count)
+    if (count === 1) return n
+    const dot = n.lastIndexOf('.')
+    return dot > 0 ? `${n.slice(0, dot)} (${count})${n.slice(dot)}` : `${n} (${count})`
+  })
+}
