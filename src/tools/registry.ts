@@ -1,6 +1,7 @@
 // The single source of truth for tools. The app, the per-tool HTML pages, the sitemap and the
 // response headers (build/toolPages.ts) are all generated from this list. Pure data: no DOM, no React.
 import { FORMATS, type ImageFormat, type OutputFormat } from './image-convert/formats.ts'
+import type { Background } from './ai/settings.ts'
 import type { Level, Target } from './media/settings.ts'
 
 export type ToolGroup = 'images' | 'pdf' | 'audio-video' | 'archives' | 'ai'
@@ -17,8 +18,6 @@ export interface ToolDef {
   /** 'soon' tools show on the home page but get no page yet */
   status: 'live' | 'soon'
   engine?: Engine
-  /** needs COOP/COEP (SharedArrayBuffer, threaded WASM). Only that tool's path gets the headers. */
-  isolated?: boolean
   /** image-convert presets */
   from?: ImageFormat[]
   to?: OutputFormat
@@ -33,6 +32,8 @@ export interface ToolDef {
   archive?: 'extract' | 'zip' | 'create'
   /** what the drop area asks for: 'video', 'sound file' */
   noun?: string
+  /** image tools: smart edits that start switched on (the photo workbench with these chosen) */
+  ai?: { background?: Background; /** the Size slider starts here (2 = twice as big) */ scale?: number }
 }
 
 export const GROUPS: Record<ToolGroup, string> = {
@@ -127,6 +128,22 @@ function archiveTools(): ToolDef[] {
   ]
 }
 
+/** AI on your device: the same photo workbench with a smart edit already switched on. The model comes from our own site, once. */
+function aiTools(): ToolDef[] {
+  return [
+    {
+      slug: 'remove-background', title: 'Remove Background from Image: Free, Private', h1: 'Remove background',
+      description: 'Cut the background out of a photo and keep the person or thing. In your browser. Your pictures never leave your device: no upload, no account.',
+      group: 'ai', status: 'live', engine: 'image-convert', ai: { background: 'remove' }, noun: 'picture',
+    },
+    {
+      slug: 'upscale-image', title: 'Upscale Image: Make a Picture Bigger. Free, Private', h1: 'Make a picture bigger',
+      description: 'Make a small or blurry picture 2 or 4 times bigger and sharper. In your browser. Your pictures never leave your device: no upload, no account.',
+      group: 'ai', status: 'live', engine: 'image-convert', ai: { scale: 2 }, noun: 'picture',
+    },
+  ]
+}
+
 export const TOOLS: ToolDef[] = [
   pair('heic', 'jpeg', {
     note: 'Works for iPhone photos. Safari converts natively; other browsers load a small HEIC decoder on first use.',
@@ -154,8 +171,7 @@ export const TOOLS: ToolDef[] = [
   ...gifTools(),
   ...mediaTools(),
   ...archiveTools(),
-  // Planned: listed on the home page, no page generated yet (docs/engine-audit-spec.md section 8).
-  { slug: 'remove-background', title: 'Remove background', h1: 'Remove background', description: 'AI cutout on your device.', group: 'ai', status: 'soon' },
+  ...aiTools(),
 ]
 
 export const liveTools = () => TOOLS.filter((t) => t.status === 'live')

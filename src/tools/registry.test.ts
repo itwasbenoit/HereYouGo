@@ -20,6 +20,8 @@ describe('registry', () => {
     expect(findTool('/merge-pdf/')?.action).toBe('merge')
     expect(findTool('/mp4-to-mp3/')?.media?.target).toBe('mp3')
     expect(findTool('/open-archive/')?.archive).toBe('extract')
-    expect(findTool('/remove-background/')).toBeUndefined() // 'soon' tools have no page
+    expect(findTool('/remove-background/')?.ai?.background).toBe('remove')
+    expect(findTool('/upscale-image/')?.ai?.scale).toBe(2)
+    expect(findTool('/nope-soon/')).toBeUndefined() // 'soon' tools have no page
   })
 })

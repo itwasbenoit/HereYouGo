@@ -19,6 +19,7 @@
     "heic-to": "^1.6.7",
     "libarchive.js": "^2.0.2",
     "mediabunny": "^1.66.8",
+    "onnxruntime-web": "^1.31.1",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",

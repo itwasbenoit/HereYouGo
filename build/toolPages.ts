@@ -6,6 +6,7 @@ import { liveTools, type ToolDef } from '../src/tools/registry.ts'
 const SITE = (process.env.SITE_URL ?? 'https://hereyougo.pages.dev').replace(/\/$/, '')
 
 // connect-src 'self' is the enforceable "no upload" promise: the browser refuses any request to another origin.
+// That holds for every page, the AI tools included: their models are served from our own site (build/models.ts).
 const CSP = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
@@ -20,6 +21,9 @@ const CSP = [
   "form-action 'none'",
   "frame-ancestors 'none'",
 ].join('; ')
+
+/** Cross-origin isolation (threads for the AI models). Nothing on the site embeds anything from elsewhere, so it costs nothing. */
+export const ISOLATION = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
@@ -71,15 +75,15 @@ export function toolPages(): Plugin {
           ...liveTools().map((t) => `${SITE}/${t.slug}/`),
         ].map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}\n</urlset>\n`,
       })
-      // Headers are global, except cross-origin isolation, which is added only on the paths that need it.
-      const isolated = liveTools().filter((t) => t.isolated).map((t) => `/${t.slug}/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n`)
+      // Headers are the same everywhere (isolation included), plus long caching for files whose names never change.
+      const iso = Object.entries(ISOLATION).map(([k, v]) => `  ${k}: ${v}\n`).join('')
       this.emitFile({
         type: 'asset',
         fileName: '_headers',
         source: [
-          `/*\n  Content-Security-Policy: ${CSP}\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n`,
+          `/*\n  Content-Security-Policy: ${CSP}\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n${iso}`,
           `/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n`,
-          ...isolated,
+          `/models/*\n  Cache-Control: public, max-age=31536000, immutable\n`,
         ].join('\n'),
       })
     },

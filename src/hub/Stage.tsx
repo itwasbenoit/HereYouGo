@@ -17,6 +17,10 @@ export interface StageItem {
   dims?: [number, number]
   edit?: Edit
   to?: string
+  /** what is going on, when it is more than converting: "Cutting out…" */
+  busy?: string
+  /** the result has see-through parts (a removed background) */
+  transparent?: boolean
   /** a short extra line after the size, e.g. "3 pages" */
   note?: string
 }
@@ -65,14 +69,14 @@ export function Stage({ item, view, onView, onEdit, bar, combined }: {
   return (
     <StageFrame top={<FileBar {...bar} title={showCombined ? combined!.name : out ? out.name : item.name} stats={showCombined ? combined!.stats : stats} aside={aside} />}>
       {showCombined ? combined!.node : canCrop && !showResult ? (
-        <Cropper key={item.id} src={item.preview!.url} width={item.dims![0]} height={item.dims![1]} edit={item.edit} busy={item.status === 'working'} onChange={onEdit} />
+        <Cropper key={item.id} src={item.preview!.url} width={item.dims![0]} height={item.dims![1]} edit={item.edit} busy={item.status === 'working'} busyText={item.busy} onChange={onEdit} />
       ) : (
-        <div className={`canvas${m?.alpha ? ' checker' : ''}`}>
+        <div className={`canvas${m?.alpha || (showResult && item.transparent) ? ' checker' : ''}`}>
           {src ? <img src={src} alt={showResult ? `Converted ${out!.name}` : `Preview of ${item.name}`} />
             : item.preview === null || (m && m.kind.family !== 'image')
               ? <div className="nopreview"><b>{kindWord(m) || 'File'}</b><span>No preview for this kind of file</span></div>
               : <div className="loading" role="status"><span className="spin" aria-hidden="true" />Opening your photo…</div>}
-          {item.status === 'working' && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />Converting…</div>}
+          {item.status === 'working' && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />{item.busy ?? 'Converting…'}</div>}
         </div>
       )}
 

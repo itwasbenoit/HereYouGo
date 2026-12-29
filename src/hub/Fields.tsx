@@ -1,24 +1,27 @@
 import type React from 'react'
 import { useId, useState } from 'react'
-import { fitSize, type SizeRule } from '../tools/image-convert/size.ts'
+import { fitSize, scaleToTrack, trackToScale, type SizeRule } from '../tools/image-convert/size.ts'
 import { COLOR_STOPS, type Detail } from '../tools/video-gif/settings.ts'
 import { Segmented, Slider, type Mark } from '../ui/index.ts'
 
 export const MIN_EDGE = 16, MAX_EDGE = 16000
 const px = (n: number) => n.toLocaleString('en-US')
 
-const SIZE_MARKS = [{ v: 0.25, label: '25%' }, { v: 0.5, label: '50%' }, { v: 0.75, label: '75%' }, { v: 1, label: 'Original' }]
+const SIZE_MARKS: Mark[] = [0.25, 0.5, 0.75, 1].map((s) => ({ v: scaleToTrack(s), label: s === 1 ? 'Original' : `${s * 100}%` }))
+const BIG_MARKS: Mark[] = [2, 4].map((s) => ({ v: scaleToTrack(s), label: `${s}×` }))
 export const QUALITY_MARKS = [{ v: 0.25, label: '25' }, { v: 0.5, label: '50' }, { v: 0.75, label: '75' }, { v: 0.92, label: '' }, { v: 1, label: '100' }]
 
 /** Shrink: drag between stops at common sizes and see exactly what you get. `dims` is the picture on screen. */
-export function SizeField({ rule, dims, many, onChange, onCommit }: {
+export function SizeField({ rule, dims, many, onChange, onCommit, max = 1 }: {
   rule: SizeRule; dims?: [number, number]; many: boolean; onChange: (r: Required<SizeRule>) => void; onCommit: () => void
+  /** the biggest this picture can be made (1 = no bigger: past "Original" is where AI makes a picture bigger) */
+  max?: number
 }) {
   const scale = rule.scale ?? 1, edge = rule.maxEdge ?? 0
   const [exact, setExact] = useState(edge > 0)
-  const out = dims ? fitSize(dims[0], dims[1], rule) : undefined
+  const out = dims ? fitSize(dims[0], dims[1], rule, true) : undefined
   const changed = !!dims && !!out && (out[0] !== dims[0] || out[1] !== dims[1])
-    const pct = Math.round(scale * 100)
+  const pct = Math.round(scale * 100)
 
   return (
     <div className="fld size-fld">
@@ -35,8 +38,11 @@ export function SizeField({ rule, dims, many, onChange, onCommit }: {
           <span>px, longest side</span>
         </label>
       ) : (
-        <Slider value={scale} min={0.1} max={1} step={0.01} snap={0.03} marks={SIZE_MARKS} label="Size as a share of the original"
-          valueText={scale === 1 ? 'Original size' : `${pct} percent of the original`} onChange={(v) => onChange({ scale: v, maxEdge: 0 })} onCommit={onCommit} />
+        <>
+          <Slider value={scaleToTrack(Math.min(scale, max))} min={0} max={scaleToTrack(max)} step={0.005} snap={0.03} marks={[...SIZE_MARKS, ...BIG_MARKS.filter((m) => m.v <= scaleToTrack(max) + 1e-9)]} label="Size as a share of the original"
+            valueText={scale === 1 ? 'Original size' : scale > 1 ? `${pct} percent of the original, made bigger` : `${pct} percent of the original`}
+            onChange={(u) => { const k = trackToScale(u); onChange({ scale: Math.abs(k - 1) < 0.02 ? 1 : Math.round(k * 100) / 100, maxEdge: 0 }) }} onCommit={onCommit} />
+        </>
       )}
       {many && changed && <small>Applies to every file. Sizes shown are for the one on screen.</small>}
     </div>

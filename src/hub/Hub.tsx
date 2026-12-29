@@ -28,8 +28,13 @@ import { Stat, Stats } from '../ui/Stage.tsx'
 import { formatBytes } from '../lib/files.ts'
 import { handleFor } from './handles.ts'
 import { History } from './History.tsx'
-import { isResized } from '../tools/image-convert/size.ts'
+import { AiPipeline, aiSupported } from '../tools/ai/pipeline.ts'
+import { AI_OFF, aiActive, aiKey, aiName, type AiJob, type AiSettings, type Background } from '../tools/ai/settings.ts'
+import { bestScale } from '../tools/ai/upscale.ts'
+import type { Made } from '../tools/ai/pipeline.ts'
+import { enlargeFactor, isResized } from '../tools/image-convert/size.ts'
 import { editedSize, isEdited, type Edit } from '../tools/image-convert/edit.ts'
+import { AiStep } from './AiStep.tsx'
 import { ColoursField, FillField, QUALITY_MARKS, SizeField } from './Fields.tsx'
 import { SizeChange, Slider } from '../ui/index.ts'
 
@@ -45,7 +50,7 @@ const waiting = <main className="bench"><p className="loading"><span className="
 type Choice = OutputFormat | 'auto'
 interface Out { blob: Blob; url: string; name: string; w: number; h: number; decoder: 'native' | 'wasm'; same?: boolean }
 interface Job { to: OutputFormat; status: 'working' | 'done' | 'error'; out?: Out; error?: string }
-interface Item { id: string; file: File; /** turn and crop, set on the crop screen */ edit?: Edit; meta?: FileMeta; job?: Job; /** undefined = not tried yet, null = nothing to show */ preview?: Preview | null; /** a choice to apply as soon as the file is understood ('Convert again') */ want?: Choice; histId?: string }
+interface Item { id: string; file: File; /** turn and crop, set on the crop screen */ edit?: Edit; meta?: FileMeta; job?: Job; /** undefined = not tried yet, null = nothing to show */ preview?: Preview | null; /** a choice to apply as soon as the file is understood ('Convert again') */ want?: Choice; histId?: string; /** the picture after the smart edits, and what could not be done exactly */ src?: { key: string; file: File; factor: 1 | 2 | 4; note?: string }; /** what is going on right now, in plain words */ busy?: string }
 
 let seq = 0
 /** Width and height the way the picture looks on screen. The preview is always turned the right way up, the file's own numbers may not be. */
@@ -59,7 +64,16 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const [items, setItems] = useState<Item[]>([])
   const [chosen, setChosen] = useState<Record<string, Choice>>({})
   const [prefs] = useState(loadPrefs)
-  const [opts, setOpts] = useState<Omit<ConvertOptions, 'to'>>(() => { const p = loadPrefs(); return { quality: p.quality, background: p.background, maxEdge: p.maxEdge, colors: 0 } })
+  const [opts, setOpts] = useState<Omit<ConvertOptions, 'to'>>(() => { const p = loadPrefs(); return { quality: p.quality, background: p.background, maxEdge: p.maxEdge, colors: 0, scale: tool?.ai?.scale } })
+  // Smart edits (remove or blur the background, make bigger) run first; everything else works on their result.
+  const ai = useRef<AiPipeline>(null as unknown as AiPipeline)
+  ai.current ??= new AiPipeline()
+  const [smart, setSmart] = useState<AiSettings>(() => ({ ...AI_OFF, background: tool?.ai?.background ?? AI_OFF.background }))
+  const aiBusy = useRef(new Map<string, Promise<Made>>())
+  const aiKeyNow = useRef('')
+  const smartRef = useRef(smart); smartRef.current = smart
+  const selIdRef = useRef<string | undefined>(undefined)
+  useEffect(() => { const a = ai.current; return () => a.dispose() }, [])
   const [recent, setRecent] = useState<HistoryRecord[]>([])
   const [again, setAgain] = useState<string | undefined>()
   const againInput = useRef<HTMLInputElement>(null)
@@ -174,16 +188,47 @@ export function Hub({ tool }: { tool?: ToolDef }) {
 
   // ---- running ------------------------------------------------------------------------------------------------------
   const run = useCallback((id: string, file: File, meta: FileMeta, choice: Choice) => {
-    const to: OutputFormat = choice === 'auto' ? recommendFor(meta, capsRef.current ?? { webpEncode: true, videoDecode: false }) : choice
     const edit = itemsRef.current.find((x) => x.id === id)?.edit
+    // Smart edits: the background choice, and how much bigger the Size slider asks for (past "Original" is AI).
+    const it0 = itemsRef.current.find((x) => x.id === id)
+    const d0 = it0 && orientedDims(it0), sized = d0 && editedSize(d0[0], d0[1], edit)
+    const job: AiJob = { ...smartRef.current, factor: sized ? enlargeFactor(sized[0], sized[1], optsRef.current) : 1 }
+    const smartOn = aiActive(job)
+    let to: OutputFormat = choice === 'auto' ? recommendFor(meta, capsRef.current ?? { webpEncode: true, videoDecode: false }) : choice
+    if (choice === 'auto' && job.background === 'remove' && to === 'jpeg') to = 'png' // a removed background is see-through
     const token = (runs.current.get(id) ?? 0) + 1
     runs.current.set(id, token)
-    const swap = (job: Job) => setItems((xs) => xs.map((x) => { if (x.id !== id) return x; if (x.job?.out && job.out?.url !== x.job.out.url) { URL.revokeObjectURL(x.job.out.url); urls.current.delete(x.job.out.url) } return { ...x, job } }))
+    const swap = (j: Job) => setItems((xs) => xs.map((x) => { if (x.id !== id) return x; if (x.job?.out && j.out?.url !== x.job.out.url) { URL.revokeObjectURL(x.job.out.url); urls.current.delete(x.job.out.url) } return { ...x, job: j, busy: undefined } }))
     // Same format in and out ("Smaller JPG", "Smaller PNG"): the file is squeezed again. A PNG is squeezed by using fewer colours.
-    const sameFormat = meta.kind.family === 'image' && meta.kind.format === to
+    const sameFormat = !smartOn && meta.kind.family === 'image' && meta.kind.format === to
     const colors = to === 'png' ? (sameFormat ? optsRef.current.colors || 256 : optsRef.current.colors) : 0
-    setItems((xs) => xs.map((x) => (x.id === id ? { ...x, job: { to, status: 'working', out: x.job?.out } } : x)))
-    pool.current.run(file, { ...optsRef.current, colors, to, rotate: edit?.rotate, crop: edit?.crop }).then(
+    setItems((xs) => xs.map((x) => (x.id === id ? { ...x, job: { to, status: 'working', out: x.job?.out }, busy: undefined } : x)))
+    const say = (busy: string) => setItems((xs) => xs.map((x) => (x.id === id && x.job?.status === 'working' ? { ...x, busy } : x)))
+    // The picture the rest works on: the original, or what the smart edits made of it (made once per choice, then kept).
+    const source = async (): Promise<{ file: File; factor: number }> => {
+      if (!smartOn) return { file, factor: 1 }
+      const key = aiKey(job)
+      const have = itemsRef.current.find((x) => x.id === id)?.src
+      if (have?.key === key) return { file: have.file, factor: have.factor }
+      if (aiKeyNow.current !== key) { ai.current.abort(); aiBusy.current.clear(); aiKeyNow.current = key } // the choice moved on: drop the old work
+      let p = aiBusy.current.get(id)
+      if (!p) {
+        say('Getting ready…')
+        const mine = ai.current.make(file, meta.kind.format === 'heic', job, pool.current, say)
+        p = mine
+        aiBusy.current.set(id, mine)
+        mine.then((m) => { setItems((xs) => xs.map((x) => (x.id === id ? { ...x, src: { key, file: m.file, factor: m.factor, note: m.note } } : x))) }, () => {})
+          .finally(() => { if (aiBusy.current.get(id) === mine) aiBusy.current.delete(id) })
+      }
+      const m = await p
+      return { file: m.file, factor: m.factor }
+    }
+    source().then(({ file: src, factor }) => {
+      if (runs.current.get(id) !== token) throw Object.assign(new Error('Stopped.'), { code: 'cancelled' })
+      // the picture is already `factor` times bigger: the size asked for is that much less of it
+      const scale = factor > 1 ? Math.min(1, (optsRef.current.scale ?? 1) / factor) : optsRef.current.scale
+      return pool.current.run(src, { ...optsRef.current, scale, colors, to, rotate: edit?.rotate, crop: edit?.crop })
+    }).then(
       (r) => {
         if (runs.current.get(id) !== token) return
         // Squeezing a file that was already small can make it bigger. Then the original is the better answer.
@@ -193,11 +238,12 @@ export function Hub({ tool }: { tool?: ToolDef }) {
           return
         }
         const url = URL.createObjectURL(r.blob); urls.current.add(url)
-        const out: Out = { blob: r.blob, url, name: outputName(file.name, to), w: r.width, h: r.height, decoder: r.decoder }
+        const out: Out = { blob: r.blob, url, name: outputName(smartOn ? `${aiName(file.name, job)}.png` : file.name, to), w: r.width, h: r.height, decoder: r.decoder }
         swap({ to, status: 'done', out })
+        if (smartOn && selIdRef.current === id) setView('new') // the smart edit is what you came to see
         void record(id, file, meta, to, out)
       },
-      (e: Error) => { if (runs.current.get(id) === token) setItems((xs) => xs.map((x) => (x.id === id ? { ...x, job: { to, status: 'error', error: e.message } } : x))) },
+      (e: Error & { code?: string }) => { if (runs.current.get(id) === token && e.code !== 'cancelled') setItems((xs) => xs.map((x) => (x.id === id ? { ...x, job: { to, status: 'error', error: e.message }, busy: undefined } : x))) },
     )
   }, [])
 
@@ -218,6 +264,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
 
   // Show each picture before converting it: the open one first, then the rest, one at a time.
   const selId = selected ?? items[0]?.id
+  selIdRef.current = selId
   useEffect(() => {
     if (previewing.current || showPdf) return
     const next = [items.find((i) => i.id === selId), ...items].find((i) => i && i.meta?.kind.family === 'image' && i.preview === undefined)
@@ -247,7 +294,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
     for (const g of groups) {
       if (g.kind.family !== 'image' || g.id in chosen) continue
       const a = g.actions.find((x) => x.recommended && x.to) ?? g.actions.find((x) => x.status === 'ready' && x.to)
-      if (a?.to) next[g.id] = a.to
+      if (a?.to) next[g.id] = smartRef.current.background === 'remove' && a.to === 'jpeg' ? 'png' : a.to
     }
     if (Object.keys(next).length) setChosen((c) => ({ ...next, ...c }))
   }, [groups, chosen, showPdf])
@@ -269,18 +316,30 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   // Dragging the slider only marks the settings as changed. We convert once it has been still for a moment, or the moment
   // the person lets go. Converting at every pixel of the drag would burn battery for pictures nobody looks at.
   const dirty = useRef(false)
-  const rerunAll = () => {
+  const rerunAll = (override: Record<string, Choice> = {}) => {
     window.clearTimeout(liveTimer.current); dirty.current = false
     if (activeCombine) return
     // the picture on screen first, then the rest
-    ;[...items].sort((x, y) => +(y.id === selId) - +(x.id === selId)).forEach((i) => { const c = i.meta && chosen[groupId(i.meta.kind)]; if (i.job && i.meta && c) run(i.id, i.file, i.meta, c) })
+    ;[...items].sort((x, y) => +(y.id === selId) - +(x.id === selId)).forEach((i) => { const c = i.meta && (override[groupId(i.meta.kind)] ?? chosen[groupId(i.meta.kind)]); if (i.job && i.meta && c) run(i.id, i.file, i.meta, c) })
   }
   const setOpt = (patch: Partial<Omit<ConvertOptions, 'to'>>, now: boolean) => { optsRef.current = { ...optsRef.current, ...patch }; setOpts((o) => ({ ...o, ...patch })); if (now) rerunAll(); else live() }
-  const rerunRef = useRef(rerunAll); rerunRef.current = rerunAll
+  const rerunRef = useRef(rerunAll); rerunRef.current = () => rerunAll()
   const live = () => { dirty.current = true; window.clearTimeout(liveTimer.current); liveTimer.current = window.setTimeout(() => rerunRef.current(), 450) }
   /** On release: convert now, but only if something actually changed since the last conversion. */
   const settle = () => { if (dirty.current) rerunAll() }
+  /** A smart edit was switched. What was running stops; the pictures are made again with the new choice. */
+  const setSmartEdit = (background: Background) => {
+    const next = { ...smartRef.current, background }
+    smartRef.current = next; setSmart(next)
+    ai.current.abort(); aiBusy.current.clear(); aiKeyNow.current = ''
+    // a removed background is see-through, and a JPG cannot be
+    const toPng: Record<string, Choice> = {}
+    if (next.background === 'remove') for (const g of groups) if (g.kind.family === 'image' && chosen[g.id] === 'jpeg') toPng[g.id] = 'png'
+    if (Object.keys(toPng).length) setChosen((c) => ({ ...c, ...toPng }))
+    rerunAll(toPng)
+  }
   const clearAll = () => {
+    ai.current.abort(); aiBusy.current.clear(); aiKeyNow.current = ''
     urls.current.forEach((u) => URL.revokeObjectURL(u)); urls.current.clear(); runs.current.clear()
     setItems([]); setBackTo(null); setChosen({}); setSelected(null); setCombineKind(tool?.combine ?? null); setGifMode(false); setMediaMode(null); setStatus('Cleared')
   }
@@ -317,12 +376,15 @@ export function Hub({ tool }: { tool?: ToolDef }) {
     out: it.job?.out && { url: it.job.out.url, name: it.job.out.name, w: it.job.out.w, h: it.job.out.h, size: it.job.out.blob.size, same: it.job.out.same },
     status: it.job?.status === 'done' ? 'done' : it.job?.status === 'working' ? 'working' : it.job?.status === 'error' ? 'error' : 'idle',
     to: it.job ? TO_NAME[it.job.to] : undefined,
+    busy: it.busy, transparent: smart.background === 'remove' && it.job?.to !== 'jpeg',
   })
   const stageItems = items.map(toStage)
   const warns = sel?.meta && sel.job ? warningsFor(sel.meta, sel.job.to) : []
   const empty = items.length === 0
   const title = tool && empty ? (tool.engine === 'video-gif' ? 'Drop your video here' : tool.engine === 'media' || tool.engine === 'archive' ? `Drop your ${tool.noun ?? 'video'} here` : tool.engine === 'pdf' && !tool.from ? 'Drop your PDF here' : `Drop your ${tool.from?.length === 1 ? formatName(tool.from[0]) : 'image'} files here`) : 'Drop anything.'
   const fullDims = sel && orientedDims(sel)
+  // Past "Original" the Size slider makes the picture bigger with AI, as far as this picture can go in a browser.
+  const maxBig = aiSupported() && fullDims ? bestScale(fullDims[0], fullDims[1]) || 1 : 1
   const shownDims = fullDims && editedSize(fullDims[0], fullDims[1], sel?.edit)
   const selOut = sel?.job?.status === 'done' ? sel.job.out : undefined
   const sourceBytes = imageItems.reduce((n, i) => n + i.file.size, 0)
@@ -349,6 +411,10 @@ export function Hub({ tool }: { tool?: ToolDef }) {
       : activeCombine === 'gif' && cOut && !gifStale && cOut.blob.size > 15 * 1024 * 1024 ? <p className="warn-note">This GIF is large ({formatBytes(cOut.blob.size)}). Many sites and chat apps refuse files over 10 to 15 MB. Try fewer colours or a smaller width.</p> : undefined,
   }
   const hasLossy = jobTargets.has('jpeg') || jobTargets.has('webp')
+  // See-through areas (a removed background, a PNG with holes) need a colour when the picture is saved as a JPG.
+  const fillField = jobTargets.has('jpeg') && (anyAlpha || smart.background === 'remove') ? (
+    <FillField label="Fill see-through areas" value={opts.background} onChange={(v) => { optsRef.current = { ...optsRef.current, background: v }; setOpts((o) => ({ ...o, background: v })); live() }} onCommit={settle} />
+  ) : null
   const imageChosen = !!activeCombine || groups.some((g) => g.kind.family === 'image' && chosen[g.id])
 
   return (
@@ -389,7 +455,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
               {activeCombine && <DownloadBar {...combinedBar} />}
               {!activeCombine && hasJobs && (
                 <DownloadBar
-                  summary={working ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Converting…</span>
+                  summary={working ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{sel?.busy ?? 'Converting…'}</span>
                     : done.length > 1 ? <span className="dl-sum-t">{done.length} files · <SizeChange before={before} after={after} /></span>
                     : done[0]?.job?.out ? <SizeChange before={done[0].file.size} after={done[0].job.out.blob.size} /> : ''}
                   label={done.length > 1 ? `Download all ${done.length} (.zip)` : `Download ${done[0] ? TO_NAME[done[0].job!.to] : ''}`.trim()}
@@ -410,6 +476,8 @@ export function Hub({ tool }: { tool?: ToolDef }) {
 
               {activeCombine && <CombinePanel kind={activeCombine} c={combine} entries={orderEntries} onMove={reorder} onRemove={remove} />}
 
+              {!activeCombine && imageChosen && aiSupported() && <AiStep value={smart.background} onChange={setSmartEdit} note={sel?.src?.note} fill={fillField} />}
+
               {!activeCombine && imageChosen && (jobTargets.size > 0) && (
                 <Step title="Adjust">
                   {warns.map((w) => <p key={w} className="warn-note">{w}</p>)}
@@ -420,10 +488,8 @@ export function Hub({ tool }: { tool?: ToolDef }) {
                       </div>
                     ) : null}
                     {jobTargets.has('png') && <ColoursField value={opts.colors ?? 0} onChange={(v) => setOpt({ colors: v }, false)} onCommit={settle} />}
-                    <SizeField rule={opts} dims={shownDims} many={items.length > 1} onChange={(r) => setOpt(r, false)} onCommit={settle} />
-                    {jobTargets.has('jpeg') && anyAlpha && (
-                      <FillField value={opts.background} onChange={(v) => { optsRef.current = { ...optsRef.current, background: v }; setOpts((o) => ({ ...o, background: v })); live() }} onCommit={settle} />
-                    )}
+                    <SizeField rule={opts} dims={shownDims} many={items.length > 1} max={maxBig} onChange={(r) => setOpt(r, false)} onCommit={settle} />
+                    {!aiSupported() && fillField}
                   </div>
                 </Step>
               )}

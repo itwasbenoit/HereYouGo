@@ -21,8 +21,8 @@ const toCrop = (b: Box, W: number, H: number): Crop => ({ x: b.x / W, y: b.y / H
  * Drag the box or its handles. Tap a shape to lock the ratio. Arrow keys nudge, + and - resize.
  * Changes are passed on once the box has been still for a moment, never while it is being dragged.
  */
-export function Cropper({ src, media, width, height, edit, busy, onChange }: {
-  src?: string; /** something else to crop, e.g. a playing video. It gets the style that turns it. */ media?: (style: React.CSSProperties) => React.ReactNode; width: number; height: number; edit?: Edit; busy?: boolean; onChange: (e: Edit | undefined) => void
+export function Cropper({ src, media, width, height, edit, busy, busyText, onChange }: {
+  src?: string; /** something else to crop, e.g. a playing video. It gets the style that turns it. */ media?: (style: React.CSSProperties) => React.ReactNode; width: number; height: number; edit?: Edit; busy?: boolean; /** what is going on, when it is more than converting */ busyText?: string; onChange: (e: Edit | undefined) => void
 }) {
   const [turn, setTurn] = useState<Turn>(edit?.rotate ?? 0)
   const [W, H] = turnedSize(width, height, turn)
@@ -119,7 +119,7 @@ export function Cropper({ src, media, width, height, edit, busy, onChange }: {
             <span className="crop-size tnum">{px(box.w)} × {px(box.h)}</span>
           </div>
         </div>
-        {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />Converting…</div>}
+        {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />{busyText ?? 'Converting…'}</div>}
       </div>
 
       <div className="crop-tools">

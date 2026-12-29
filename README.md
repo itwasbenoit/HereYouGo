@@ -8,7 +8,7 @@ No uploads. No accounts. No limits. No watermarks.
 
 ## Status
 
-Early build. Drop anything: files are detected, grouped and offered the right actions for what your browser can do. The image converter (HEIC, WebP, AVIF, PNG, JPG, GIF, BMP to JPG, PNG or WebP), the PDF tools video to GIF (trim, crop, turn, size, frame rate, colours, detail, speed), video to MP4/WebM (compress, resize, trim) and sound extraction/conversion (MP3, M4A, WAV) are live; the rest is listed as coming soon. Research and the verified engine audit live in `docs/`:
+Early build. Drop anything: files are detected, grouped and offered the right actions for what your browser can do. The image converter (HEIC, WebP, AVIF, PNG, JPG, GIF, BMP to JPG, PNG or WebP), the PDF tools video to GIF (trim, crop, turn, size, frame rate, colours, detail, speed), video to MP4/WebM (compress, resize, trim) and sound extraction/conversion (MP3, M4A, WAV) are live; AI runs on the device too, inside the same photo flow: remove or blur the background, and drag Size past Original to make a picture bigger (each model comes down from this site once, then works offline). The rest is listed as coming soon. Research and the verified engine audit live in `docs/`:
 
 - `docs/research-top10.md` — the feature set: the top 10 converters and tools, ranked by demand and feasibility, plus archives.
 - `docs/engine-audit-spec.md` — the engine audit: every library and model checked for 2026 maintenance, size, browser support and license, with a primary engine chosen per feature and the build order for v1.
@@ -20,7 +20,7 @@ npm install
 npm run dev      # http://localhost:5173
 npm test         # unit tests
 npm run build    # then see e2e/ for the real-browser check
-npm run build    # static site in dist/, one page per tool
+npm run build    # static site in dist/, one page per tool (the first build downloads the AI models once, then they are cached)
 ```
 
 See `ARCHITECTURE.md` for how tools, engines and the trust surface fit together.
