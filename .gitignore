@@ -4,3 +4,12 @@ dist
 .DS_Store
 .playwright-cli
 test-results
+
+# internal research and specs (kept locally)
+docs/*
+!docs/images/
+.agents/
+.codex/
+.impeccable/
+mockups/
+PRODUCT.md

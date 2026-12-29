@@ -481,3 +481,4 @@
 .canvas canvas{display:block;max-width:100%;max-height:min(56vh,520px);object-fit:contain}
 .hint-note{margin:6px 0 0;color:var(--muted);font-size:.9rem}
 @media (max-width:640px){.canvas canvas{max-height:55vh}}
+.tools .soon-line a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--yellow);text-decoration-thickness:3px;text-underline-offset:3px}

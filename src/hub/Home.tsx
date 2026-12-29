@@ -81,7 +81,7 @@ export function HomeHero({ onFiles }: { onFiles: (f: File[]) => void }) {
     <section className="hh" aria-label="Drop your files">
       <div className="hh-text">
         <Headline />
-        <p className="hh-lead">Drop photos, PDFs, video, sound or ZIP files on this page. They are changed right here in your browser. Your files never leave your device.</p>
+        <p className="hh-lead">Drop photos, PDFs, video, sound or ZIP files on this page. The work happens right here in your browser, so your files never leave your device.</p>
         <DropArea home chips title="Drop anything" sub="or choose files from your device" onFiles={onFiles} />
       </div>
       <Receipt />

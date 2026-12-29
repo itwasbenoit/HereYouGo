@@ -1,7 +1,7 @@
 // Pure data + sniffing. No DOM, so it runs in the worker, in tests and in the build plugin.
 
 export type ImageFormat = 'jpeg' | 'png' | 'webp' | 'heic' | 'avif' | 'gif' | 'bmp'
-/** Formats a browser canvas can encode. HEIC/AVIF are decode-only on purpose (see docs/engine-audit-spec.md 2.1/2.2). */
+/** Formats a browser canvas can encode. HEIC/AVIF are decode-only on purpose. */
 export type OutputFormat = 'jpeg' | 'png' | 'webp'
 
 export const FORMATS: Record<ImageFormat, { label: string; mime: string; ext: string }> = {

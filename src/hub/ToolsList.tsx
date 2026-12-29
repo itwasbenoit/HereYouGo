@@ -1,3 +1,4 @@
+import { DONATE_URL } from '../lib/support.ts'
 import { GROUPS, TOOLS, type ToolGroup } from '../tools/registry.ts'
 
 /** The tools worth naming, as plain links. Search-only variants (JPG to PNG, Unzip…) have their own pages but are covered by a tool here. */
@@ -17,6 +18,7 @@ export function ToolsList() {
         ))}
       </div>
       {soon.length > 0 && <p className="soon-line">Coming soon: {soon.map((t) => t.h1).join(', ')}</p>}
+      <p className="soon-line">Free, no ads, no tracking. <a href={DONATE_URL} target="_blank" rel="noopener noreferrer">Buy me a coffee</a> if it helped.</p>
     </footer>
   )
 }
