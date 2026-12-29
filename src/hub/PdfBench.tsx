@@ -410,7 +410,7 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
       <div className="bench-grid">
         <div className="stage-col">
           {stage}
-          <DownloadBar summary={busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{busy}</span> : said || ''} label={busy || cta} disabled={!can || !!busy || locked} onClick={make}
+          <DownloadBar summary={busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{busy}</span> : said || (act === 'merge' ? `${sources.length} ${sources.length === 1 ? 'file' : 'files'}` : sel ? `${formatBytes(sel.file.size)}${ready ? ` · ${ready.numPages} ${ready.numPages === 1 ? 'page' : 'pages'}` : ''}` : '')} label={busy || cta} disabled={!can || !!busy || locked} onClick={make}
             note={error ? <p className="warn-note" role="alert">{error}</p> : undefined} />
         </div>
         <Panel>

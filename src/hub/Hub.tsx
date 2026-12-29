@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { download, zipFiles } from '../lib/files.ts'
+import { canShareFiles, download, saveMany } from '../lib/files.ts'
 import { clearHistory, listHistory, makeThumb, putHistory, removeHistory, type HistoryRecord } from '../lib/history.ts'
 import { loadPrefs, savePrefs } from '../lib/prefs.ts'
 import { formatName } from '../lib/kinds.ts'
@@ -35,6 +35,7 @@ import type { Made } from '../tools/ai/pipeline.ts'
 import { enlargeFactor, isResized } from '../tools/image-convert/size.ts'
 import { editedSize, isEdited, type Edit } from '../tools/image-convert/edit.ts'
 import { AiStep } from './AiStep.tsx'
+import { Sort, sortChoices, type Focus } from './Sort.tsx'
 import { ColoursField, FillField, QUALITY_MARKS, SizeField } from './Fields.tsx'
 import { SizeChange, Slider } from '../ui/index.ts'
 
@@ -53,6 +54,8 @@ interface Job { to: OutputFormat; status: 'working' | 'done' | 'error'; out?: Ou
 interface Item { id: string; file: File; /** turn and crop, set on the crop screen */ edit?: Edit; meta?: FileMeta; job?: Job; /** undefined = not tried yet, null = nothing to show */ preview?: Preview | null; /** a choice to apply as soon as the file is understood ('Convert again') */ want?: Choice; histId?: string; /** the picture after the smart edits, and what could not be done exactly */ src?: { key: string; file: File; factor: 1 | 2 | 4; note?: string }; /** what is going on right now, in plain words */ busy?: string }
 
 let seq = 0
+/** On a phone the finished picture is the first thing to see: crop handles over it would just get in the way of scrolling. */
+const firstView = (): 'new' | 'original' => (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'new' : 'original')
 /** Width and height the way the picture looks on screen. The preview is always turned the right way up, the file's own numbers may not be. */
 const orientedDims = (it: Item): [number, number] | undefined => it.preview ? [it.preview.width, it.preview.height] : it.meta?.width && it.meta.height ? [it.meta.width, it.meta.height] : undefined
 const TO_NAME: Record<OutputFormat, string> = { jpeg: 'JPG', png: 'PNG', webp: 'WebP' }
@@ -61,7 +64,13 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const pool = useRef<ConvertPool>(null as unknown as ConvertPool)
   pool.current ??= new ConvertPool()
   const [caps, setCaps] = useState<Capabilities | null>(null)
-  const [items, setItems] = useState<Item[]>([])
+  const [all, setItems] = useState<Item[]>([])
+  /** one drop can hold different kinds of files: this is the kind being worked on ('What first?') */
+  const [focus, setFocus] = useState<Focus | null>(null)
+  const fam = (i: Item) => i.meta?.kind.family
+  const inFocus = (i: Item, f: Focus) => !i.meta || (f === 'photos' ? fam(i) === 'image' : f === 'pdf' ? fam(i) === 'pdf' : f === 'join' ? fam(i) === 'image' || fam(i) === 'pdf' : f === 'media' ? fam(i) === 'video' || fam(i) === 'audio' : fam(i) === 'archive')
+  const activeFocus = focus && all.some((i) => i.meta && inFocus(i, focus)) ? focus : null
+  const items = useMemo(() => (activeFocus ? all.filter((i) => inFocus(i, activeFocus)) : all), [all, activeFocus]) // eslint-disable-line react-hooks/exhaustive-deps
   const [chosen, setChosen] = useState<Record<string, Choice>>({})
   const [prefs] = useState(loadPrefs)
   const [opts, setOpts] = useState<Omit<ConvertOptions, 'to'>>(() => { const p = loadPrefs(); return { quality: p.quality, background: p.background, maxEdge: p.maxEdge, colors: 0, scale: tool?.ai?.scale } })
@@ -87,11 +96,11 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   /** the person picked a video or sound action: what it starts with */
   const [mediaMode, setMediaMode] = useState<ToolDef['media'] | null>(null)
   const optsRef = useRef(opts); optsRef.current = opts
-  const itemsRef = useRef<Item[]>([]); itemsRef.current = items
+  const itemsRef = useRef<Item[]>([]); itemsRef.current = all
   const chosenRef = useRef<Record<string, Choice>>({}); chosenRef.current = chosen
   const liveTimer = useRef<number | undefined>(undefined)
   const previewing = useRef(false)
-  const [view, setView] = useState<'new' | 'original'>('original')
+  const [view, setView] = useState<'new' | 'original'>(firstView)
   const capsRef = useRef<Capabilities | null>(null); capsRef.current = caps
   const runs = useRef(new Map<string, number>())
   const urls = useRef(new Set<string>())
@@ -104,6 +113,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const addFiles = useCallback((files: File[], want?: Choice) => {
     if (!files.length) return
     const fresh = files.map((file) => ({ id: `f${++seq}`, file, want }))
+    setFocus(null)
     setItems((xs) => [...xs, ...fresh])
     setStatus(`${files.length} ${files.length === 1 ? 'file' : 'files'} added`)
     for (const f of fresh) void readMeta(f.file).then((meta) => setItems((xs) => xs.map((x) => (x.id === f.id ? { ...x, meta } : x))))
@@ -124,7 +134,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
     const { archive, ids } = backTo
     for (const id of ids) { const g = itemsRef.current.find((x) => x.id === id); if (g?.job?.out) { URL.revokeObjectURL(g.job.out.url); urls.current.delete(g.job.out.url) } runs.current.set(id, (runs.current.get(id) ?? 0) + 1) }
     setItems((xs) => [...xs.filter((x) => !ids.includes(x.id)), { id: archive.id, file: archive.file, meta: archive.meta }])
-    setChosen({}); setSelected(null); setCombineKind(tool?.combine ?? null); setGifMode(false); setMediaMode(null); setView('original'); setBackTo(null)
+    setChosen({}); setSelected(null); setCombineKind(tool?.combine ?? null); setGifMode(false); setMediaMode(null); setView(firstView()); setBackTo(null)
   }
 
   const dragging = useWindowDrop(addFiles)
@@ -310,7 +320,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
       if (activeCombine === p.combine) return
       for (const id of g.fileIds) runs.current.set(id, (runs.current.get(id) ?? 0) + 1)
       setItems((xs) => xs.map((x) => { if (!g.fileIds.includes(x.id)) return x; if (x.job?.out) { URL.revokeObjectURL(x.job.out.url); urls.current.delete(x.job.out.url) } return { ...x, job: undefined } }))
-      setCombineKind(p.combine); setView('original')
+      setCombineKind(p.combine); setView(firstView())
     } else { setCombineKind(null); switchTo(g, p.to) }
   }
   // Dragging the slider only marks the settings as changed. We convert once it has been still for a moment, or the moment
@@ -341,7 +351,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const clearAll = () => {
     ai.current.abort(); aiBusy.current.clear(); aiKeyNow.current = ''
     urls.current.forEach((u) => URL.revokeObjectURL(u)); urls.current.clear(); runs.current.clear()
-    setItems([]); setBackTo(null); setChosen({}); setSelected(null); setCombineKind(tool?.combine ?? null); setGifMode(false); setMediaMode(null); setStatus('Cleared')
+    setItems([]); setFocus(null); setBackTo(null); setChosen({}); setSelected(null); setCombineKind(tool?.combine ?? null); setGifMode(false); setMediaMode(null); setStatus('Cleared')
   }
   /** Keep a turn or crop for one file and convert it again with it. */
   const setEdit = (id: string, edit: Edit | undefined) => {
@@ -367,8 +377,9 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const hasGps = items.some((i) => i.meta?.gps), hasCamera = items.some((i) => i.meta?.make || i.meta?.model || i.meta?.taken)
   const privateCount = items.filter((i) => i.meta?.gps || i.meta?.make || i.meta?.model || i.meta?.taken).length
   const before = done.reduce((n, i) => n + i.file.size, 0)
+  const grew = done.length === 1 && !!done[0].job?.out && !done[0].job.out.same && done[0].job.out.blob.size > done[0].file.size * 1.05 && (done[0].job.to === 'jpeg' || done[0].job.to === 'webp')
   const after = done.reduce((n, i) => n + (i.job?.out?.blob.size ?? 0), 0)
-  const downloadAll = async () => download(await zipFiles(done.map((i) => ({ name: i.job!.out!.name, blob: i.job!.out!.blob }))), 'hereyougo-files.zip')
+  const downloadAll = () => saveMany(done.map((i) => ({ name: i.job!.out!.name, blob: i.job!.out!.blob })), 'hereyougo-files.zip')
 
   const toStage = (it: Item): StageItem => ({
     id: it.id, name: it.file.name, size: it.file.size, meta: it.meta, preview: it.preview,
@@ -380,7 +391,17 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   })
   const stageItems = items.map(toStage)
   const warns = sel?.meta && sel.job ? warningsFor(sel.meta, sel.job.to) : []
-  const empty = items.length === 0
+  const empty = all.length === 0
+  // Different kinds of files in one drop (and no tool page that already says what to do): ask what first, never leave files out.
+  const kinds = {
+    photos: all.filter((i) => fam(i) === 'image').map((i) => i.meta!.kind.format.toUpperCase()),
+    pdfs: all.filter((i) => fam(i) === 'pdf').map(() => 'PDF'),
+    media: { video: all.filter((i) => fam(i) === 'video').length, audio: all.filter((i) => fam(i) === 'audio').length, names: all.filter((i) => fam(i) === 'video' || fam(i) === 'audio').map((i) => i.meta!.kind.format.toUpperCase()) },
+    archives: all.filter((i) => fam(i) === 'archive').map((i) => i.meta!.kind.format.toUpperCase()),
+  }
+  const kindCount = +!!kinds.photos.length + +!!kinds.pdfs.length + +!!(kinds.media.video + kinds.media.audio) + +!!kinds.archives.length
+  const waitingForKinds = !tool && !activeFocus && all.length > 1 && all.some((i) => !i.meta)
+  const sorting = !tool && !activeFocus && all.length > 1 && !all.some((i) => !i.meta) && kindCount > 1
   const title = tool && empty ? (tool.engine === 'video-gif' ? 'Drop your video here' : tool.engine === 'media' || tool.engine === 'archive' ? `Drop your ${tool.noun ?? 'video'} here` : tool.engine === 'pdf' && !tool.from ? 'Drop your PDF here' : `Drop your ${tool.from?.length === 1 ? formatName(tool.from[0]) : 'image'} files here`) : 'Drop anything.'
   const fullDims = sel && orientedDims(sel)
   // Past "Original" the Size slider makes the picture bigger with AI, as far as this picture can go in a browser.
@@ -417,6 +438,23 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   ) : null
   const imageChosen = !!activeCombine || groups.some((g) => g.kind.family === 'image' && chosen[g.id])
 
+  // The phone's Back button (Android, or the iOS swipe) steps back to the drop screen instead of leaving the page with the work.
+  const back = useRef({ clear: clearAll, unsort: () => {}, focused: false }); back.current = { clear: clearAll, unsort: () => setFocus(null), focused: !!activeFocus && !tool }
+  const pushed = useRef(false)
+  useEffect(() => {
+    if (!empty && !pushed.current) { history.pushState({ hyg: 1 }, ''); pushed.current = true }
+    else if (empty && pushed.current) { pushed.current = false; if (history.state?.hyg) history.back() }
+  }, [empty])
+  useEffect(() => {
+    const on = () => {
+      if (!pushed.current) return
+      if (back.current.focused) { history.pushState({ hyg: 1 }, ''); back.current.unsort(); return }
+      pushed.current = false; back.current.clear()
+    }
+    window.addEventListener('popstate', on)
+    return () => window.removeEventListener('popstate', on)
+  }, [])
+
   return (
     <div className={`wrap${empty && !tool ? ' home' : ''}`}>
       {empty && !tool ? <div className="field"><Header home /><HomeHero onFiles={addFiles} /></div> : <Header />}
@@ -424,6 +462,10 @@ export function Hub({ tool }: { tool?: ToolDef }) {
       <p className="sr-only" aria-live="polite">{status}</p>
       <input ref={againInput} className="sr-only" tabIndex={-1} type="file" accept={acceptAttr()} onChange={(e) => { addFiles([...(e.target.files ?? [])], wantRef.current); e.target.value = '' }} aria-hidden="true" />
       {!empty && <h1 className="sr-only">{tool?.h1 ?? 'Your files'}</h1>}
+
+      {activeFocus && !tool && !empty && !backTo && (
+        <nav className="crumb" aria-label="Breadcrumb"><button type="button" className="link solo" onClick={() => setFocus(null)}>← All {all.length} files</button></nav>
+      )}
 
       {backTo && !empty && items.some((i) => backTo.ids.includes(i.id)) && (
         <nav className="crumb" aria-label="Breadcrumb"><button type="button" className="link solo" onClick={backToArchive}>← Back to {backTo.archive.file.name}</button></nav>
@@ -436,6 +478,8 @@ export function Hub({ tool }: { tool?: ToolDef }) {
           {!tool && <HowItWorks />}
           <ToolsList />
         </main>
+      ) : waitingForKinds ? waiting : sorting ? (
+        <Sort choices={sortChoices(kinds)} onPick={setFocus} onClear={clearAll} />
       ) : showPdf ? (
         <Suspense fallback={waiting}><PdfBench sources={pdfSources} pool={pool.current} initial={tool?.action} skipped={items.filter((i) => i.meta && !pdfSources.includes(i as never)).length} onAdd={addFiles} onRemove={remove} /></Suspense>
       ) : showZip ? (
@@ -451,18 +495,18 @@ export function Hub({ tool }: { tool?: ToolDef }) {
           <div className="bench-grid">
             <div className="stage-col">
               {sel && <Stage item={toStage(sel)} view={view} onView={setView} onEdit={(e) => setEdit(sel.id, e)} combined={combinedStage}
-                bar={{ items: stageItems, selected: sel.id, onSelect: (id) => { setSelected(id); setView('original') }, onRemove: remove, onAdd: addFiles, }} />}
+                bar={{ items: stageItems, selected: sel.id, onSelect: (id) => { setSelected(id); setView(firstView()) }, onRemove: remove, onAdd: addFiles, }} />}
               {activeCombine && <DownloadBar {...combinedBar} />}
               {!activeCombine && hasJobs && (
                 <DownloadBar
                   summary={working ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{sel?.busy ?? 'Converting…'}</span>
                     : done.length > 1 ? <span className="dl-sum-t">{done.length} files · <SizeChange before={before} after={after} /></span>
                     : done[0]?.job?.out ? <SizeChange before={done[0].file.size} after={done[0].job.out.blob.size} /> : ''}
-                  label={done.length > 1 ? `Download all ${done.length} (.zip)` : `Download ${done[0] ? TO_NAME[done[0].job!.to] : ''}`.trim()}
+                  label={done.length > 1 ? `Download all ${done.length}${canShareFiles() ? '' : ' (.zip)'}` : `Download ${done[0] ? TO_NAME[done[0].job!.to] : ''}`.trim()}
                   disabled={!!working || !done.length}
                   onClick={() => (done.length > 1 ? void downloadAll() : done[0]?.job?.out && download(done[0].job.out.blob, done[0].job.out.name))}
                   secondary={done.length > 1 && selOut && !working ? <button type="button" className="link solo" onClick={() => download(selOut.blob, selOut.name)}>Just {selOut.name}</button> : undefined}
-                  note={privateCount > 0 ? <p className="trust-line"><span aria-hidden="true">✓</span> {hasGps ? 'Location' : 'Camera details'}{hasGps && hasCamera ? ' and camera details' : ''} {hasGps && !hasCamera && privateCount === 1 ? 'was' : 'were'} removed from the new {privateCount === 1 ? 'file' : 'files'}.</p> : undefined}
+                  note={<>{grew && <p className="warn-note">This file is bigger than the original. Lower the Quality to make it smaller.</p>}{privateCount > 0 ? <p className="trust-line"><span aria-hidden="true">✓</span> {hasGps ? 'Location' : 'Camera details'}{hasGps && hasCamera ? ' and camera details' : ''} {hasGps && !hasCamera && privateCount === 1 ? 'was' : 'were'} removed from the new {privateCount === 1 ? 'file' : 'files'}.</p> : null}</>}
                 />
               )}
             </div>
@@ -472,6 +516,10 @@ export function Hub({ tool }: { tool?: ToolDef }) {
                 <Step key={g.id} title={groups.length > 1 ? g.label : 'Convert to'}>
                   <GroupFormat group={g} gifOk={!!caps?.videoDecode} onGif={() => setGifMode(true)} onMedia={setMediaMode} />
                 </Step>
+              ))}
+
+              {groups.filter((g) => g.kind.family === 'image' && (chosen[g.id] || activeCombine)).map((g) => (
+                <Step key={g.id} title="Format"><FormatPicker group={g} value={activeCombine ? { combine: activeCombine } : { to: chosen[g.id] }} onPick={(p) => pickFormat(g, p)} /></Step>
               ))}
 
               {activeCombine && <CombinePanel kind={activeCombine} c={combine} entries={orderEntries} onMove={reorder} onRemove={remove} />}
@@ -494,9 +542,6 @@ export function Hub({ tool }: { tool?: ToolDef }) {
                 </Step>
               )}
 
-              {groups.filter((g) => g.kind.family === 'image' && (chosen[g.id] || activeCombine)).map((g) => (
-                <Step key={g.id} title="Format"><FormatPicker group={g} value={activeCombine ? { combine: activeCombine } : { to: chosen[g.id] }} onPick={(p) => pickFormat(g, p)} /></Step>
-              ))}
 
 
             </Panel>

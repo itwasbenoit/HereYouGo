@@ -13,7 +13,7 @@ export function AiStep({ value, onChange, note, fill }: {
   fill?: ReactNode
 }) {
   return (
-    <Step title="Background">
+    <Step title="Background" defaultOpen={value !== 'keep' || !!fill}>
       <div className="adj roomy">
         <Segmented label="Background" options={[
           { value: 'keep' as Background, label: 'Keep' }, { value: 'remove' as Background, label: 'Remove' }, { value: 'blur' as Background, label: 'Blur' },

@@ -138,7 +138,7 @@
 /* crop */
 .cropper{display:flex;flex-direction:column;gap:12px}
 .crop-wrap{display:grid;place-items:center;background:#1d1b17;border-radius:var(--r-lg);padding:22px;overflow:hidden}
-.crop-stage{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:4px;background:#000}
+.crop-stage{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none;border-radius:4px;background:#000}
 .crop-stage img,.crop-stage video{position:absolute;left:50%;top:50%;display:block;max-width:none;pointer-events:none;transition:transform .25s var(--ease)}
 .crop-box{position:absolute;box-shadow:0 0 0 100vmax rgba(0,0,0,.6);outline:2px solid #fff;outline-offset:-1px;cursor:move;touch-action:none}
 .crop-box:focus-visible{outline:3px solid var(--yellow)}
@@ -204,7 +204,7 @@
 .tick{position:absolute;top:12px;right:12px;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.9);border:2px solid var(--ink);display:grid;place-items:center;font:800 .75rem var(--font)}
 .found li.on .tick{background:var(--ink);color:#fff}
 .txt{font:600 1rem var(--font);min-height:44px;border-radius:var(--r-md);border:2px solid var(--ink);padding:0 12px;background:var(--surface);width:100%}.txt.narrow{width:84px}.txt[aria-invalid=true]{border-color:var(--bad)}
-@media (max-width:560px){.pgrid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}.merge-thumb{width:48px;height:64px}}
+@media (max-width:560px){.pgrid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}.merge-thumb{width:48px;height:64px}}
 
 
 
@@ -250,7 +250,7 @@
 
 /* two-handle range */
 .range{padding:0 18px 4px}
-.range-track{position:relative;height:var(--thumb);margin:0 -18px;touch-action:none}
+.range-track{position:relative;height:var(--thumb);margin:0 -18px;touch-action:pan-y}
 .range-track::before{content:"";position:absolute;left:11px;right:11px;top:50%;height:8px;margin-top:-4px;border-radius:99px;background:#e4dece}
 .range-fill{position:absolute;top:50%;height:8px;margin-top:-4px;background:var(--ink);cursor:grab;border-radius:99px;min-width:2px}
 .range-h{position:absolute;top:0;width:var(--thumb);height:var(--thumb);margin-left:calc(var(--thumb) / -2);border-radius:50%;background:var(--ink);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:grab;box-sizing:border-box}
@@ -314,8 +314,7 @@
 .dl-acts{flex:none;display:flex;align-items:center;gap:14px}
 .dl-acts .btn-ink{margin:0;padding:13px 26px;font-size:1.02rem;white-space:nowrap}.dl-acts .link.solo{margin:0}
 @media (max-width:900px){
-  .dl-bar{position:fixed;left:12px;right:12px;bottom:12px;z-index:30;box-shadow:0 10px 28px rgba(0,0,0,.22);padding:10px 10px 10px 16px}
-  .wrap{padding-bottom:116px}
+
 }
 @media (max-width:560px){.dl-sum .delta{display:none}.dl-row{gap:10px}.dl-sum{font-size:.9rem}.dl-acts .btn-ink{padding:12px 18px}.dl-acts .link.solo{display:none}}
 .canvas.media audio{width:min(100%,520px);margin:60px 20px}
@@ -417,7 +416,7 @@
 .hh{display:grid;grid-template-columns:minmax(0,1fr) 392px;gap:56px;align-items:start}
 .hh-text{display:flex;flex-direction:column;gap:24px;padding-top:10px;min-width:0}
 .hh h1{font-size:clamp(2.4rem,4.7vw,4.2rem);line-height:1;letter-spacing:-.04em;max-width:14em}
-.hh h1 .q{display:grid;opacity:.6}.hh h1 .q>span{grid-area:1/1;align-self:end;visibility:hidden}
+.hh h1 .q{display:grid;opacity:.78}.hh h1 .q>span{grid-area:1/1;align-self:end;visibility:hidden}
 .hh h1 .q>span.on{visibility:visible;animation:ask .7s var(--ease) both}
 .hh h1 .a{display:block;margin-top:.12em}
 @keyframes ask{from{opacity:0;transform:translateY(.35em);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
@@ -485,3 +484,77 @@
 .hint-note{margin:6px 0 0;color:var(--muted);font-size:.9rem}
 @media (max-width:640px){.canvas canvas{max-height:55vh}}
 .tools .soon-line a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--yellow);text-decoration-thickness:3px;text-underline-offset:3px}
+
+/* ================= phone ================= */
+/* A phone is not a small desktop. The dock is slim and clear of the home bar, nothing runs off the side, and every control is a finger-sized target. */
+html{scroll-padding-bottom:120px}
+@media (max-width:900px){
+  .wrap{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  /* Save sits inline under the picture. Once it would be out of sight it docks flush to the bottom edge, so it is never far away and never in the way. */
+  .dl-slot{position:relative}
+  .dl-bar{padding:8px 8px 8px 18px;border-radius:22px}
+  .dl-bar.stuck{position:fixed;left:0;right:0;bottom:0;z-index:30;border-radius:22px 22px 0 0;padding:10px max(10px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));box-shadow:0 -8px 24px rgba(40,30,0,.14)}
+  .dl-row{min-height:52px;gap:12px}
+  .dl-acts .btn-ink{min-height:52px;padding:0 22px;display:inline-flex;align-items:center}
+  /* the keyboard is up (a hex colour, a size): the dock steps aside instead of floating over it */
+  body:has(input:is([type=text],[type=number],[type=search],[type=email],[type=url],:not([type])):focus) .dl-bar.stuck{display:none}
+  .dl-sum-t{font-size:.9rem}
+  .crop-wrap{padding:12px}
+  .canvas{max-height:min(62dvh,560px)}.canvas img,.canvas canvas,.canvas video{max-height:min(62dvh,560px)}
+  /* wrap instead of running off the edge */
+  .seg-c,.tool-g{flex-wrap:wrap;border-radius:22px;max-width:100%;overflow:visible}
+  .tool-g button:last-child{margin-left:0}.tool-g button:last-child::before{content:none}
+  .crop-tools{justify-content:flex-start}
+  .stage-top,.stage-text{min-width:0}
+  .stage-text h2,.file-pick>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .file-pick{max-width:100%}
+  .canvas.media.sound{min-height:0}.canvas.media audio{margin:28px 16px;width:calc(100% - 32px)}
+}
+@media (max-width:560px){
+  .stage{padding:10px 12px 14px}
+  .panel{padding:var(--sp-4) 14px}
+  .row-label{font-size:.9rem}
+  .seg-row{gap:8px}
+}
+
+/* a finger, not a cursor: 44px targets everywhere you can tap */
+@media (pointer:coarse){
+  .seg button,.seg-c button,.tool-g button{min-height:44px}
+  .stage-acts .seg button{padding:0 16px}
+  .seg-c button,.tool-g button{height:44px;padding-inline:14px}
+  .tool-g button.icon-only{min-width:44px;justify-content:center}
+  .seg-row button{min-height:48px}
+  .ico,.stage-acts .ico,.file-row .ico{width:44px;height:44px}
+  .step-t{min-height:44px;padding:0}
+  .file-pick{min-height:44px}
+  .link{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;padding:0 10px}
+  .top .logo,.priv{min-height:44px}
+  .file-opt{min-height:48px}
+  .slider-marks button{padding:8px 12px}
+  .range-h::after{content:"";position:absolute;inset:-14px}
+  .slider input[type=range]{height:44px;margin-block:-11px}
+  .crop-h{width:48px;height:48px;margin:-24px 0 0 -24px}
+  .pop{max-width:calc(100vw - 32px)}
+}
+
+/* what first? one screen, one question, when a drop holds different kinds of files */
+.sort{display:flex;flex-direction:column;gap:14px;max-width:640px;width:100%;margin:0 auto}
+.sort h2{font-size:clamp(2rem,7vw,3rem);letter-spacing:-.03em}
+.sort-sub{color:var(--ink2);font-weight:600;max-width:36em}
+.sort-list{list-style:none;padding:0;display:flex;flex-direction:column;gap:10px}
+.sort-card{width:100%;display:flex;align-items:center;gap:14px;text-align:left;background:var(--surface);border:2px solid var(--ink);border-radius:var(--r-lg);padding:14px 16px;min-height:76px;color:var(--ink);box-shadow:0 1px 0 #d9d3c4;transition:transform .2s var(--ease),background .2s}
+.sort-card:hover{background:var(--yellow-soft)}.sort-card:active{transform:scale(.985)}
+.sort-dot{flex:none;width:14px;height:14px;border-radius:50%;background:var(--tone)}
+.sort-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.sort-text b{font:800 1.2rem var(--display);letter-spacing:-.02em}
+.sort-text small{color:var(--muted);font-weight:700;font-size:.88rem}.sort-text .sort-act{color:var(--ink2)}
+.sort>.link.solo{align-self:flex-start}
+.crop-open{margin:0;align-self:flex-start;min-height:44px;background:var(--surface)}
+
+/* the file bar's actions: one tidy row, view switch on the left, "Add" and "Remove" together on the right, both visibly buttons */
+@media (max-width:560px){
+  .stage-acts{width:100%;justify-content:flex-end;gap:8px}
+  .stage-acts .seg{margin:0 auto 0 0}
+  .stage-acts .ico{background:#efe9da;color:var(--ink);width:44px;height:44px}
+  .stage-acts .add-ico input{font-size:0}
+}

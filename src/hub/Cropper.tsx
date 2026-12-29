@@ -30,6 +30,8 @@ export function Cropper({ src, media, width, height, edit, busy, busyText, onCha
   const [preset, setPreset] = useState<Preset>('free')
   const [portrait, setPortrait] = useState(false)
   const [active, setActive] = useState(false)
+  // Playing video on a phone: crop handles over it would hide what you are about to cut, so they wait behind one button.
+  const [open, setOpen] = useState(!media || !matchMedia('(pointer: coarse)').matches || !!edit?.crop || !!edit?.rotate)
   const stage = useRef<HTMLDivElement>(null)
   const boxEl = useRef<HTMLDivElement>(null)
   const drag = useRef<{ h: Handle; start: Box; at: [number, number]; off: [number, number] } | null>(null)
@@ -111,18 +113,18 @@ export function Cropper({ src, media, width, height, edit, busy, busyText, onCha
       <div className="crop-wrap">
         <div ref={stage} className="crop-stage" style={{ aspectRatio: String(A), width: `min(100%, calc(min(48vh, 460px) * ${A}))` }}>
           {media ? media(imgStyle) : <img src={src} alt="" draggable={false} style={imgStyle} />}
-          <div ref={boxEl} className={`crop-box${active ? ' on' : ''}`} tabIndex={0} role="group" aria-label={`Crop area, ${px(box.w)} by ${px(box.h)} pixels. Arrow keys move it, plus and minus resize it.`}
-            style={{ left: pct(box.x, W), top: pct(box.y, H), width: pct(box.w, W), height: pct(box.h, H) }}
+          {open && <div ref={boxEl} className={`crop-box${active ? ' on' : ''}`} tabIndex={0} role="group" aria-label={`Crop area, ${px(box.w)} by ${px(box.h)} pixels. Arrow keys move it, plus and minus resize it.`}
+            style={{ left: pct(box.x, W), top: pct(box.y, H), width: pct(box.w, W), height: pct(box.h, H), touchAction: crop ? 'none' : 'pan-y' /* uncropped: a swipe over the picture scrolls the page, only the handles grab */ }}
             onPointerDown={begin('move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onKeyDown={keys}>
             <i className="g g1" /><i className="g g2" /><i className="g g3" /><i className="g g4" />
             {HANDLES.map((h) => <span key={h} className={`crop-h ${h}`} onPointerDown={begin(h)} onPointerMove={move} onPointerUp={end} onPointerCancel={end}><i /></span>)}
             <span className="crop-size tnum">{px(box.w)} × {px(box.h)}</span>
-          </div>
+          </div>}
         </div>
         {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />{busyText ?? 'Converting…'}</div>}
       </div>
 
-      <div className="crop-tools">
+      {!open ? <button type="button" className="btn-line crop-open" onClick={() => setOpen(true)}>Crop or turn</button> : <div className="crop-tools">
         <Segmented compact label="Shape" options={PRESETS.map((p) => ({ value: p.value, label: p.label }))} value={preset} onChange={choose} />
         <ToolGroup label="Turn and reset" tools={[
           { label: 'Left', title: 'Turn left', icon: 'left', onClick: () => rotate(-90) },
@@ -130,7 +132,7 @@ export function Cropper({ src, media, width, height, edit, busy, busyText, onCha
           { label: 'Flip', title: 'Landscape or portrait', icon: 'flip', disabled: !canSwap, onClick: swap },
           { label: 'Reset', title: 'Undo all changes', icon: 'reset', disabled: !crop && turn === 0, onClick: reset },
         ]} />
-      </div>
+      </div>}
     </div>
   )
 }

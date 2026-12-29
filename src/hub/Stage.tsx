@@ -25,6 +25,7 @@ export interface StageItem {
   note?: string
 }
 
+const touchFirst = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 const kindWord = (m?: FileMeta) => (m ? formatName(m.kind.format) : '')
 
 /** The file itself, big. This is what the person came with, so it is the first thing they see. */
@@ -53,11 +54,13 @@ export function Stage({ item, view, onView, onEdit, bar, combined }: {
   ]
   const facts: Fact[] = extra.flatMap(([label, value]) => (value ? [{ label, value }] : []))
 
-  const aside = combined?.node || (!combined && out && !out.same) ? (
-    <div className="seg" role="group" aria-label="View">
-      <button type="button" aria-pressed={view === 'original'} onClick={() => onView('original')}>Edit</button>
-      <button type="button" aria-pressed={view === 'new'} onClick={() => onView('new')}>Result</button>
-    </div>
+  // The switch is there whenever there is something to switch between: a result, or a picture that can be cropped.
+  const views = [
+    <button key="o" type="button" aria-pressed={view === 'original'} onClick={() => onView('original')}>Edit</button>,
+    <button key="n" type="button" aria-pressed={view === 'new'} onClick={() => onView('new')}>Result</button>,
+  ]
+  const aside = combined?.node || (!combined && ((out && !out.same) || (touchFirst && canCrop))) ? (
+    <div className="seg" role="group" aria-label="View">{touchFirst ? views.reverse() : views}</div>
   ) : undefined
   const stats = (
     <Stats id={showResult ? 'new' : 'old'}>
@@ -68,7 +71,7 @@ export function Stage({ item, view, onView, onEdit, bar, combined }: {
 
   return (
     <StageFrame top={<FileBar {...bar} title={showCombined ? combined!.name : out ? out.name : item.name} stats={showCombined ? combined!.stats : stats} aside={aside} />}>
-      {showCombined ? combined!.node : canCrop && !showResult ? (
+      {showCombined ? combined!.node : canCrop && !showResult && view === 'original' ? (
         <Cropper key={item.id} src={item.preview!.url} width={item.dims![0]} height={item.dims![1]} edit={item.edit} busy={item.status === 'working'} busyText={item.busy} onChange={onEdit} />
       ) : (
         <div className={`canvas${m?.alpha || (showResult && item.transparent) ? ' checker' : ''}`}>

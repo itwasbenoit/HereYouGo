@@ -11,8 +11,8 @@ export function Panel({ title, sub, children }: { title?: string; sub?: string; 
 }
 
 /** A quiet labelled block of the panel. Tap its title to fold it away; what is inside keeps its settings. */
-export function Step({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useState(true)
+export function Step({ title, hint, children, defaultOpen = true }: { title: string; hint?: ReactNode; children: ReactNode; /** false: folded until tapped (what most people never need) */ defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen)
   const id = useId()
   if (!title) return <section className="step" aria-label={title}>{hint && <div className="step-h"><span className="step-hint">{hint}</span></div>}{children}</section>
   return (
