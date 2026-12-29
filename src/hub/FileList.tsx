@@ -17,7 +17,7 @@ export function FileList({ items, selected, onSelect, onRemove }: { items: Stage
                 <b title={it.name}>{it.name}</b>
                 <small>
                   {it.meta && <FormatPill format={it.meta.kind.format} size="sm" />}
-                  {it.out && !it.out.same ? <SizeChange before={it.size} after={it.out.size} showDelta={false} /> : <span className="tnum">{formatBytes(it.size)}</span>}
+                  {it.out && !it.out.same ? <SizeChange before={it.size} after={it.out.size} showDelta={false} /> : <span className="tnum">{formatBytes(it.size)}{it.note ? ` · ${it.note}` : ''}</span>}
                 </small>
               </span>
               <span className={`file-st ${it.status}`} aria-label={it.status === 'done' ? 'Ready' : it.status === 'working' ? 'Converting' : it.status === 'error' ? 'Failed' : ''}>

@@ -4,6 +4,7 @@ import type { Preview } from './preview.ts'
 import { Cropper } from './Cropper.tsx'
 import { type Edit } from '../tools/image-convert/edit.ts'
 import { Facts, FormatPill, SizeChange, type Fact } from '../ui/index.ts'
+import { Stat, Stats, StageFrame } from '../ui/Stage.tsx'
 
 export interface StageItem {
   id: string; name: string; size: number; meta?: FileMeta
@@ -14,6 +15,8 @@ export interface StageItem {
   dims?: [number, number]
   edit?: Edit
   to?: string
+  /** a short extra line after the size, e.g. "3 pages" */
+  note?: string
 }
 
 const kindWord = (m?: FileMeta) => (m ? formatName(m.kind.format) : '')
@@ -51,41 +54,22 @@ export function Stage({ item, view, onView, onEdit }: {
   ]
   const facts: Fact[] = extra.flatMap(([label, value]) => (value ? [{ label, value }] : []))
 
+  const aside = out && !out.same ? (
+    <div className="seg" role="group" aria-label="View">
+      <button type="button" aria-pressed={view === 'original'} onClick={() => onView('original')}>Edit</button>
+      <button type="button" aria-pressed={view === 'new'} onClick={() => onView('new')}>Result</button>
+    </div>
+  ) : undefined
+  const stats = (
+    <Stats id={showNew ? 'new' : 'old'}>
+      {fmt && <Stat label="Format"><FormatPill format={fmt} />{showNew && origFmt && <small>from {origFmt}</small>}</Stat>}
+      {dims && <Stat label="Dimensions"><b>{dims[0]} × {dims[1]}</b><small>{resized && origDims ? `was ${origDims[0]} × ${origDims[1]}` : mp(dims[0], dims[1])}</small></Stat>}
+      <Stat label="File size">{showNew ? <SizeChange before={item.size} after={out!.size} /> : <SizeChange before={bytes} />}</Stat>
+    </Stats>
+  )
+
   return (
-    <section className="stage" aria-label="Your file">
-      <div className="stage-head">
-        <div className="stage-title">
-          <h2 title={out ? out.name : item.name}>{out ? out.name : item.name}</h2>
-        </div>
-        {out && !out.same && (
-          <div className="seg" role="group" aria-label="View">
-            <button type="button" aria-pressed={view === 'original'} onClick={() => onView('original')}>Edit</button>
-            <button type="button" aria-pressed={view === 'new'} onClick={() => onView('new')}>Result</button>
-          </div>
-        )}
-      </div>
-
-      <dl className="stats" aria-live="polite" key={showNew ? 'new' : 'old'}>
-        {fmt && (
-          <div className="stat">
-            <dt>Format</dt>
-            <dd><FormatPill format={fmt} />{showNew && origFmt && <small>from {origFmt}</small>}</dd>
-          </div>
-        )}
-        {dims && (
-          <div className="stat">
-            <dt>Dimensions</dt>
-            <dd><b>{dims[0]} × {dims[1]}</b><small>{resized && origDims ? `was ${origDims[0]} × ${origDims[1]}` : mp(dims[0], dims[1])}</small></dd>
-          </div>
-        )}
-        <div className="stat">
-          <dt>File size</dt>
-          <dd>
-            {showNew ? <SizeChange before={item.size} after={out!.size} /> : <SizeChange before={bytes} />}
-          </dd>
-        </div>
-      </dl>
-
+    <StageFrame title={out ? out.name : item.name} aside={aside} stats={stats}>
       {canCrop && !showResult ? (
         <Cropper key={item.id} src={item.preview!.url} width={item.dims![0]} height={item.dims![1]} edit={item.edit} busy={item.status === 'working'} onChange={onEdit} />
       ) : (
@@ -99,6 +83,6 @@ export function Stage({ item, view, onView, onEdit }: {
       )}
 
       <Facts items={facts} label="About this photo" />
-    </section>
+    </StageFrame>
   )
 }

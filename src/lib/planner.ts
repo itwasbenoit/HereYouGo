@@ -98,10 +98,6 @@ const soon = (id: string, eyebrow: string, title: string, headline: string, deta
 function actionsFor(kind: Kind, formats: string[], metas: FileMeta[], caps: Capabilities): Action[] {
   switch (kind.family) {
     case 'image': return imageActions(formats, metas, caps)
-    case 'pdf': return [
-      soon('pdf:jpg', 'PDF to', 'JPG pages', 'One image per page', 'Coming soon', 'rust'),
-      soon('pdf:smaller', 'PDF', 'Smaller', 'Make it smaller', 'Pick a size to aim for. Coming soon', 'purple'),
-    ]
     case 'video': return [
       soon('video:mp3', `${formatName(kind.format)} to`, 'MP3', 'Just the audio', 'Coming soon', 'teal'),
       soon('video:gif', `${formatName(kind.format)} to`, 'GIF', 'Short animation', 'Coming soon', 'pink'),

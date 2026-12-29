@@ -16,12 +16,12 @@ page.on('request', (r) => reqs.push(r))
 
 await page.goto(BASE + '/')
 const accept = await page.getAttribute('.drop-hit input[type=file]', 'accept')
-assert.ok(accept.includes('.heic') && !accept.includes('pdf'), 'the picker only offers what we can convert')
-await page.setInputFiles('.drop-hit input[type=file]', ['exif.heic', 'plain.heic', 'alpha.png', 'anim.gif', 'photo.webp', 'photo.avif', 'form.pdf', 'clip.mp4'].map((f) => `${FX}/${f}`))
+assert.ok(accept.includes('.heic') && accept.includes('.pdf') && !accept.includes('mp4'), 'the picker only offers what we can work with')
+await page.setInputFiles('.drop-hit input[type=file]', ['exif.heic', 'plain.heic', 'alpha.png', 'anim.gif', 'photo.webp', 'photo.avif', 'clip.mp4'].map((f) => `${FX}/${f}`))
 await page.waitForSelector('.seg-row[aria-label=Format]')
-assert.equal((await page.$$('.files li')).length, 8, 'all files are in the strip')
+assert.equal((await page.$$('.files li')).length, 7, 'all files are in the strip')
 const groups = await page.$$eval('.step-h h3', (h) => h.map((x) => x.textContent))
-assert.ok(groups.includes('1 PDF') && groups.includes('1 MP4 video'), 'files we cannot convert yet get their own section')
+assert.ok(groups.includes('1 MP4 video'), 'files we cannot convert yet get their own section')
 await page.waitForSelector('.stage .canvas img', { timeout: 30000 }) // the file itself is shown before converting
 assert.match(await page.textContent('.stage .stats'), /FormatHEIC.*File size.*KB/, 'file facts are visible')
 // images start converting on their own, with the best format already chosen

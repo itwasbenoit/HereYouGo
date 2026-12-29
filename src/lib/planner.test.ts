@@ -51,7 +51,7 @@ describe('planGroups', () => {
     const heicActions = g[0].actions
     expect(heicActions.find((a) => a.recommended)?.to).toBe('jpeg')
     expect(heicActions.filter((a) => a.recommended)).toHaveLength(1)
-    expect(g[1].actions.every((a) => a.status === 'soon')).toBe(true)
+    expect(g[1].actions).toEqual([]) // PDFs have their own workbench
   })
   it('offers every output format as a smaller version of itself', () => {
     const jpg = file('x', b(0xff, 0xd8, 0xff, 0xe0))

@@ -3,7 +3,8 @@
 import { FORMATS, type ImageFormat, type OutputFormat } from './image-convert/formats.ts'
 
 export type ToolGroup = 'images' | 'pdf' | 'audio-video' | 'archives' | 'ai'
-export type Engine = 'image-convert'
+export type PdfAction = 'merge' | 'pages' | 'split' | 'images' | 'jpg' | 'smaller'
+export type Engine = 'image-convert' | 'pdf'
 
 export interface ToolDef {
   slug: string
@@ -21,6 +22,8 @@ export interface ToolDef {
   from?: ImageFormat[]
   to?: OutputFormat
   note?: string
+  /** pdf tools: which action starts as soon as files arrive */
+  action?: PdfAction
 }
 
 export const GROUPS: Record<ToolGroup, string> = {
@@ -50,6 +53,23 @@ function pair(from: ImageFormat, to: OutputFormat, extra: Partial<ToolDef> = {})
   }
 }
 
+const PRIVATE = 'Your files never leave your device: no upload, no account, no limits, no watermark.'
+function pdfTools(): ToolDef[] {
+  const t = (slug: string, title: string, h1: string, description: string, action: ToolDef['action'], extra: Partial<ToolDef> = {}): ToolDef =>
+    ({ slug, title, h1, description: `${description} In your browser. ${PRIVATE}`, group: 'pdf', status: 'live', engine: 'pdf', action, ...extra })
+  return [
+    t('merge-pdf', 'Merge PDF: Combine PDF Files. Free, Private', 'Merge PDF', 'Combine PDF files into one, in the order you want.', 'merge'),
+    t('images-to-pdf', 'Images to PDF: JPG, PNG, HEIC to PDF. Private', 'Images to PDF', 'Turn photos and images into one PDF.', 'merge', { from: ['jpeg', 'png', 'webp', 'heic', 'avif', 'gif', 'bmp'] }),
+    t('jpg-to-pdf', 'JPG to PDF Converter: Free, Private, No Upload', 'JPG to PDF', 'Turn JPG photos into a PDF.', 'merge', { from: ['jpeg'] }),
+    t('png-to-pdf', 'PNG to PDF Converter: Free, Private, No Upload', 'PNG to PDF', 'Turn PNG images into a PDF.', 'merge', { from: ['png'] }),
+    t('compress-pdf', 'Compress PDF: Make a PDF Smaller. Free, Private', 'Compress PDF', 'Make a PDF smaller by squeezing the pictures inside it.', 'smaller'),
+    t('organize-pdf', 'Reorder, Rotate and Delete PDF Pages. Private', 'Reorder PDF pages', 'See every page, then reorder, turn or delete them.', 'pages'),
+    t('split-pdf', 'Split PDF: By Page Range or Every N Pages. Private', 'Split PDF', 'Cut a PDF into parts by page range.', 'split'),
+    t('extract-pdf-images', 'Extract Images from PDF: Free, Private', 'Extract images from PDF', 'Save every picture inside a PDF as a file.', 'images'),
+    t('pdf-to-jpg', 'PDF to JPG Converter: Free, Private, No Upload', 'PDF to JPG', 'Turn every page of a PDF into a JPG.', 'jpg'),
+  ]
+}
+
 export const TOOLS: ToolDef[] = [
   pair('heic', 'jpeg', {
     note: 'Works for iPhone photos. Safari converts natively; other browsers load a small HEIC decoder on first use.',
@@ -72,10 +92,10 @@ export const TOOLS: ToolDef[] = [
     engine: 'image-convert',
     from: ['heic', 'webp', 'avif', 'png', 'jpeg', 'gif', 'bmp'],
   },
+  ...pdfTools(),
   // Planned: listed on the home page, no page generated yet (docs/engine-audit-spec.md section 8).
-  { slug: 'merge-pdf', title: 'Merge PDF', h1: 'Merge PDF', description: 'Combine PDF files.', group: 'pdf', status: 'soon' },
-  { slug: 'compress-pdf', title: 'Compress PDF', h1: 'Compress PDF', description: 'Shrink a PDF, even to a target size.', group: 'pdf', status: 'soon' },
   { slug: 'mp4-to-mp3', title: 'MP4 to MP3', h1: 'MP4 to MP3', description: 'Extract audio from video.', group: 'audio-video', status: 'soon' },
+  { slug: 'mp4-to-gif', title: 'MP4 to GIF', h1: 'MP4 to GIF', description: 'Turn a video clip into a GIF.', group: 'audio-video', status: 'soon' },
   { slug: 'open-archive', title: 'Open ZIP, RAR, 7z', h1: 'Open ZIP, RAR, 7z', description: 'Browse and extract archives.', group: 'archives', status: 'soon' },
   { slug: 'remove-background', title: 'Remove background', h1: 'Remove background', description: 'AI cutout on your device.', group: 'ai', status: 'soon' },
 ]

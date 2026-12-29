@@ -1,3 +1,4 @@
+import { ToolGroup } from '../ui/Stage.tsx'
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addTurn, isEdited, turnCrop, turnedSize, type Crop, type Edit, type Turn } from '../tools/image-convert/edit.ts'
@@ -10,7 +11,6 @@ const PRESETS: { value: Preset; label: string; r?: number }[] = [
   { value: '4:3', label: '4:3', r: 4 / 3 }, { value: '3:2', label: '3:2', r: 3 / 2 }, { value: '16:9', label: '16:9', r: 16 / 9 }, { value: '4:5', label: '4:5', r: 5 / 4 },
 ]
 const HANDLES: Exclude<Handle, 'move'>[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
-const Icon = ({ d }: { d: string }) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 const px = (n: number) => Math.round(n).toLocaleString('en-US')
 
 const toBox = (c: Crop | undefined, W: number, H: number): Box => (c ? { x: c.x * W, y: c.y * H, w: c.w * W, h: c.h * H } : { x: 0, y: 0, w: W, h: H })
@@ -124,12 +124,12 @@ export function Cropper({ src, width, height, edit, busy, onChange }: {
 
       <div className="crop-tools">
         <Segmented compact label="Shape" options={PRESETS.map((p) => ({ value: p.value, label: p.label }))} value={preset} onChange={choose} />
-        <span className="tool-g" role="group" aria-label="Turn and reset">
-          <button type="button" title="Turn left" onClick={() => rotate(-90)}><Icon d="M3 4v6h6M3.5 10A9 9 0 1 1 5 17" />Left</button>
-          <button type="button" title="Turn right" onClick={() => rotate(90)}><Icon d="M21 4v6h-6M20.5 10A9 9 0 1 0 19 17" />Right</button>
-          <button type="button" title="Landscape or portrait" disabled={!canSwap} onClick={swap}><Icon d="M7 4 3 8l4 4M3 8h13M17 20l4-4-4-4M21 16H8" />Flip</button>
-          <button type="button" title="Undo all changes" disabled={!crop && turn === 0} onClick={reset}><Icon d="M18 6 6 18M6 6l12 12" />Reset</button>
-        </span>
+        <ToolGroup label="Turn and reset" tools={[
+          { label: 'Left', title: 'Turn left', icon: 'left', onClick: () => rotate(-90) },
+          { label: 'Right', title: 'Turn right', icon: 'right', onClick: () => rotate(90) },
+          { label: 'Flip', title: 'Landscape or portrait', icon: 'flip', disabled: !canSwap, onClick: swap },
+          { label: 'Reset', title: 'Undo all changes', icon: 'reset', disabled: !crop && turn === 0, onClick: reset },
+        ]} />
       </div>
     </div>
   )

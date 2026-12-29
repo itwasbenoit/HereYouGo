@@ -31,10 +31,10 @@ describe('names', () => {
 })
 
 describe('file picker filter', () => {
-  it('offers exactly what we can convert, with HEIC spelled out for systems that do not know it', () => {
+  it('offers exactly what we can work with (images and PDFs), with HEIC spelled out for systems that do not know it', () => {
     const a = acceptAttr().split(',')
     for (const x of ['image/heic', '.heic', '.heif', 'image/heif', 'image/webp', '.avif', 'image/png', '.jpg', '.jpeg']) expect(a).toContain(x)
-    expect(a.some((x) => x.includes('pdf') || x.includes('video') || x.includes('zip'))).toBe(false)
+    expect(a.some((x) => x.includes('video') || x.includes('zip'))).toBe(false)
     expect(INPUTS).toContain('heic')
   })
   it('gives the native picker the same list', () => {

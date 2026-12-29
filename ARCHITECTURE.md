@@ -18,6 +18,11 @@ One screen does the job of every tool page: **drop anything, we detect it, we pr
 Data flow: files -> `lib/metadata.ts` (sniff by magic bytes, EXIF via exifr, alpha/animation facts from `lib/inspect.ts`) -> `lib/planner.ts` (pure: groups + actions, filtered by browser capabilities) -> chosen action -> `tools/image-convert` pool of workers.
 Tool URLs (`/heic-to-jpg/`) are the same hub with an action preselected: matching files start converting as soon as they arrive.
 
+## PDF (src/hub/PdfBench.tsx, src/tools/pdf)
+Same flow as images: any PDF in a drop (or pictures sent via "Put these pictures in one PDF") swaps the workbench for `PdfBench`, lazy-loaded so the main bundle stays small. It reuses the image pieces: `StageFrame`/`Stats`/`ToolGroup` (`src/ui/Stage.tsx`), `FileList`, `Panel`/`Step`, `Segmented`. A switcher on the stage picks the view (Pages, Split, Pictures); the panel's Format (PDF, JPG, PNG) and Adjust steps only show what applies to that view and file (a one-page PDF has no Split).
+`ops.ts` is pure pdf-lib (merge, pick/reorder/turn pages, ranges, page placement; unit-tested). `compress.ts` squeezes the pictures inside a PDF (JPEG, and large RGB/grey Flate ones) with the browser's canvas and swaps them in place, so text stays sharp and searchable; it is the Quality slider in Adjust whenever the output is a PDF (Pages or Join), live like photo quality, and the stats tile shows before → after. It does not yet aim for a target size, rasterise scans, or touch fonts. `render.ts` is PDF.js (page thumbnails, page to picture, finding embedded pictures). PDF.js assets (wasm, fonts, cmaps) are copied to `public/pdfjs` so CSP `connect-src 'self'` still holds. Pictures going into a PDF pass through the image pool first so EXIF turns are applied.
+Tool URLs (`/merge-pdf/`, `/split-pdf/`, ...) are the same bench with `tool.action` preselected.
+
 ## Remembering (src/lib/history.ts, prefs.ts)
 - **Preferences** (quality, size, fill colour) live in `localStorage`.
 - **Recent** keeps a small record per conversion in IndexedDB: names, formats, sizes, date, and a ~240px preview stored as raw bytes (Safari private mode cannot store Blobs). It never stores the files themselves; reconverting is cheap. Capped at 200 records, a few MB at most.
@@ -46,7 +51,8 @@ Safari returns a PNG when asked for WebP; `convert.ts` turns that into an error 
 
 ## Known gaps
 - EXIF/ICC metadata is not kept in output (canvas); orientation is applied. A keep/strip choice is planned.
-- Only image conversion runs; PDF, audio/video, archives and background removal are listed as "coming soon".
+- Images and PDFs run; audio/video, archives and background removal are listed as "coming soon".
+- PDF: password-protected files are refused (no unlock yet). PDF tools run on the main thread (pdf-lib), so a very large PDF can make the page stutter. Extracted pictures are re-encoded (JPG/PNG), not the original embedded bytes.
 - Animated GIF/WebP become one still frame. SVG input is not supported (needs the main thread, not a worker).
 - No service worker yet, so no offline claim.
 - `SITE_URL` env var sets canonical/sitemap host (default is a placeholder).

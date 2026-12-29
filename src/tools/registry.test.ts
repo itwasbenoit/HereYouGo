@@ -17,6 +17,7 @@ describe('registry', () => {
     expect(findTool('/heic-to-jpg/')?.to).toBe('jpeg')
     expect(findTool('/heic-to-jpg')?.slug).toBe('heic-to-jpg')
     expect(findTool('/nope')).toBeUndefined()
-    expect(findTool('/merge-pdf/')).toBeUndefined() // 'soon' tools have no page
+    expect(findTool('/merge-pdf/')?.action).toBe('merge')
+    expect(findTool('/mp4-to-mp3/')).toBeUndefined() // 'soon' tools have no page
   })
 })
