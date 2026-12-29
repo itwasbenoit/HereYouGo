@@ -27,29 +27,59 @@ export const ISOLATION = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-O
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
-export function seoHead(t: ToolDef): string {
-  const url = `${SITE}/${t.slug}/`
-  const ld = {
-    '@context': 'https://schema.org',
-    '@type': 'WebApplication',
-    name: t.title,
-    url,
-    applicationCategory: 'UtilitiesApplication',
-    operatingSystem: 'Web',
-    isAccessibleForFree: true,
-    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-    description: t.description,
-  }
+/** Everything a link preview, a search result and a crawler read from the head of one page. `<title>` and the description are set where the page is made. */
+function head(p: { url: string; title: string; description: string; image: string; alt: string; ld: object }): string {
+  const img = `${SITE}${p.image}`
   return [
-    `<link rel="canonical" href="${url}" />`,
+    `<link rel="canonical" href="${p.url}" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="HereYouGo" />`,
-    `<meta property="og:url" content="${url}" />`,
-    `<meta property="og:title" content="${esc(t.title)}" />`,
-    `<meta property="og:description" content="${esc(t.description)}" />`,
-    `<meta name="twitter:card" content="summary" />`,
-    `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
+    `<meta property="og:locale" content="en_US" />`,
+    `<meta property="og:url" content="${p.url}" />`,
+    `<meta property="og:title" content="${esc(p.title)}" />`,
+    `<meta property="og:description" content="${esc(p.description)}" />`,
+    `<meta property="og:image" content="${img}" />`,
+    `<meta property="og:image:type" content="image/png" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:alt" content="${esc(p.alt)}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${esc(p.title)}" />`,
+    `<meta name="twitter:description" content="${esc(p.description)}" />`,
+    `<meta name="twitter:image" content="${img}" />`,
+    `<meta name="twitter:image:alt" content="${esc(p.alt)}" />`,
+    `<script type="application/ld+json">${JSON.stringify(p.ld).replace(/</g, '\\u003c')}</script>`,
   ].join('\n    ')
+}
+
+const app = (name: string, url: string, description: string, image: string) => ({
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name,
+  url,
+  image,
+  applicationCategory: 'UtilitiesApplication',
+  operatingSystem: 'Web',
+  browserRequirements: 'Requires JavaScript',
+  isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  description,
+})
+
+export function seoHead(t: ToolDef): string {
+  const url = `${SITE}/${t.slug}/`
+  const image = `/og/${t.slug}.png`
+  return head({ url, title: t.title, description: t.description, image, alt: `${t.h1}: free and private. HereYouGo runs on your device and uploads nothing.`, ld: app(t.title, url, t.description, `${SITE}${image}`) })
+}
+
+/** The home page: the same, for the whole site. */
+export function homeHead(title: string, description: string): string {
+  const url = `${SITE}/`
+  return head({
+    url, title, description, image: '/og/home.png',
+    alt: "That HEIC your email won't take? Here you go. HereYouGo converts photos, PDFs, video and more on your device, with no uploads.",
+    ld: { ...app('HereYouGo', url, description, `${SITE}/og/home.png`), alternateName: 'Here You Go' },
+  })
 }
 
 export function toolPages(): Plugin {
@@ -60,6 +90,10 @@ export function toolPages(): Plugin {
       const index = bundle['index.html']
       if (!index || index.type !== 'asset') return
       const src = String(index.source)
+      // the home page gets the same care as every tool page
+      const title = src.match(/<title>(.*?)<\/title>/)?.[1] ?? 'HereYouGo'
+      const desc = src.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? ''
+      index.source = src.replace('<!--seo-->', homeHead(title.replace(/&amp;/g, '&'), desc.replace(/&quot;/g, '"')))
       for (const t of liveTools()) {
         const html = src
           .replace(/<title>.*?<\/title>/, `<title>${esc(t.title)}</title>`)
@@ -75,6 +109,7 @@ export function toolPages(): Plugin {
           ...liveTools().map((t) => `${SITE}/${t.slug}/`),
         ].map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}\n</urlset>\n`,
       })
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n` })
       // Headers are the same everywhere (isolation included), plus long caching for files whose names never change.
       const iso = Object.entries(ISOLATION).map(([k, v]) => `  ${k}: ${v}\n`).join('')
       this.emitFile({
@@ -84,6 +119,8 @@ export function toolPages(): Plugin {
           `/*\n  Content-Security-Policy: ${CSP}\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n${iso}`,
           `/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n`,
           `/models/*\n  Cache-Control: public, max-age=31536000, immutable\n`,
+          `/og/*\n  Cache-Control: public, max-age=604800\n`,
+          `/icons/*\n  Cache-Control: public, max-age=604800\n`,
         ].join('\n'),
       })
     },

@@ -29,3 +29,14 @@ The first build downloads the AI models (about 52 MB) and caches them.
 ## Deploying
 
 The output is static files. It's set up for Cloudflare Pages, which reads the generated `_headers` file for the CSP and the COOP/COEP headers the AI models need for multithreading. Other hosts work if they let you set those headers. Without them the AI tools run single-threaded.
+
+## Share images and icons
+
+Generated, then committed (the build only copies them). Both need Playwright (not a dependency) and, for the final optimising step, python3 with Pillow.
+
+```
+PLAYWRIGHT=/path/to/node_modules/ node scripts/make-og.mjs [slug]   # public/og/*.png, 1200×630, home + one per tool
+PLAYWRIGHT=/path/to/node_modules/ node scripts/make-icons.mjs        # public/icons/*.png and public/favicon.ico
+```
+
+Run `make-og` after adding a tool or changing a tool's `h1`. The page head (canonical, Open Graph, Twitter, JSON-LD) and `robots.txt` / `sitemap.xml` are written by `build/toolPages.ts`. Set `SITE_URL` for the real domain.
