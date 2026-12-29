@@ -4,13 +4,7 @@ Before you start, read the [principles in the README](README.md#principles). Con
 
 ## Setup
 
-```bash
-npm install
-npm run dev      # http://localhost:5173
-npm test         # unit tests
-npm run lint
-npm run build    # static site in dist/ (the first build downloads the AI models once)
-```
+See [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Ground rules
 
