@@ -419,7 +419,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
 
   return (
     <div className={`wrap${empty && !tool ? ' home' : ''}`}>
-      {empty && !tool ? <div className="field"><Header /><HomeHero onFiles={addFiles} /></div> : <Header />}
+      {empty && !tool ? <div className="field"><Header home /><HomeHero onFiles={addFiles} /></div> : <Header />}
 
       <p className="sr-only" aria-live="polite">{status}</p>
       <input ref={againInput} className="sr-only" tabIndex={-1} type="file" accept={acceptAttr()} onChange={(e) => { addFiles([...(e.target.files ?? [])], wantRef.current); e.target.value = '' }} aria-hidden="true" />

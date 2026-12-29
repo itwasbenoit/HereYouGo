@@ -358,7 +358,7 @@
 .top nav a[aria-current]{color:var(--ink)}
 .top nav a[aria-current]::after{content:"";position:absolute;left:12px;right:12px;bottom:3px;height:3px;border-radius:3px;background:var(--yellow);box-shadow:0 0 0 1px var(--ink)}
 .priv-wrap{margin-left:auto}
-@media (max-width:560px){.top nav{display:none}}
+@media (max-width:720px){.top nav{display:none}}
 
 /* ---- Home ---- */
 .empty{display:flex;flex-direction:column;gap:36px}
@@ -369,7 +369,7 @@
 .drop.big .drop-sub{font-size:1.05rem;max-width:46ch}
 .drop.big .btn-ink{margin-top:10px;padding:14px 30px}
 .drop.big .fmts{margin-top:8px;max-width:520px}
-.fmts span{background:rgba(255,255,255,.35);border-width:1.5px;font-size:.72rem}
+.fmts span{background:rgba(255,255,255,.35);border-width:1.5px;font-size:.78rem;padding:3px 12px}
 @media (max-width:560px){.drop.big{padding:28px 18px 22px}.drop.big .dropic{width:56px;height:56px}.drop.big .fmts{gap:5px}}
 
 .sect-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
@@ -424,7 +424,7 @@
 .drop.home{background:var(--yellow-hi);padding:18px 22px;gap:20px;flex-wrap:wrap;max-width:680px}
 .drop.home .dropic{width:64px;height:64px;border-radius:18px}
 .drop.home .drop-title{font-size:2rem}.drop.home .drop-sub{margin-top:2px;font-size:1rem}
-.drop.home .fmts{flex-basis:100%;justify-content:flex-start;margin-top:2px}
+.drop.home .fmts{flex-basis:100%;justify-content:flex-start;margin-top:2px;gap:7px}
 .fmts span{background:rgba(255,255,255,.35)}
 .home .drop.home:not(.big) .btn-ink{display:inline-block}
 
@@ -443,6 +443,10 @@
 .ln dt{font-weight:700;font-size:1.02rem}.ln dt small{display:block;color:var(--muted);font-weight:600;font-size:.84rem;margin-top:1px}
 .ln dd{margin:0;font:800 1.2rem var(--display);letter-spacing:-.02em;text-align:right;white-space:nowrap}
 .rcpt-tot{display:flex;justify-content:space-between;align-items:baseline;border-top:3px solid var(--ink);margin-top:4px;padding-top:12px}
+.rcpt-tip{margin:16px 0 10px;text-align:center;color:var(--muted);font-weight:600;font-size:.9rem;border-top:1.5px dashed #cfc7b3;padding-top:14px}
+.rcpt-coffee{display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 16px;border-radius:999px;background:var(--yellow);color:var(--ink);font-weight:800;text-decoration:none;box-shadow:0 0 0 2px var(--ink);transition:transform .15s var(--ease)}
+.rcpt-coffee:hover{transform:translateY(-1px) rotate(-.6deg)}
+.rcpt-coffee:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 .rcpt-tot span{font:800 1.3rem var(--display)}.rcpt-tot b{font:800 2.5rem/1 var(--display);letter-spacing:-.03em}
 
 /* How it works: a second receipt, printed on an ink band */

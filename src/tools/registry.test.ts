@@ -13,6 +13,13 @@ describe('registry', () => {
       expect(t.title.length).toBeLessThanOrEqual(70)
     }
   })
+  it('only unlists tools that exist, and keeps every group listed', () => {
+    const listed = liveTools().filter((t) => t.list !== false)
+    expect(liveTools().filter((t) => t.list === false).length).toBeGreaterThan(0)
+    for (const g of ['images', 'pdf', 'audio-video', 'archives', 'ai']) expect(listed.some((t) => t.group === g)).toBe(true)
+    expect(findTool('/resize-image/')).toBeDefined()
+    expect(findTool('/crop-image/')).toBeDefined()
+  })
   it('finds tools by path with or without slashes', () => {
     expect(findTool('/heic-to-jpg/')?.to).toBe('jpeg')
     expect(findTool('/heic-to-jpg')?.slug).toBe('heic-to-jpg')

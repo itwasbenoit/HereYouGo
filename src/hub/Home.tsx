@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DropArea } from './DropArea.tsx'
+import { DONATE_URL } from '../lib/support.ts'
 
 const today = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())
 
@@ -29,6 +30,11 @@ function Receipt() {
               ))}
             </dl>
             <p className="rcpt-tot"><span>You pay</span><b>Free</b></p>
+            <p className="rcpt-tip">Free, no ads. If it helped, a coffee says thanks.</p>
+            <a className="rcpt-coffee" href={DONATE_URL} target="_blank" rel="noopener noreferrer">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 0 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" /><path d="M7 2v2M11 2v2M15 2v2" /></svg>
+              Buy me a coffee
+            </a>
           </div>
         </div>
       </div>

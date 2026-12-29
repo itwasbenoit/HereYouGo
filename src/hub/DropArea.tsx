@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { rememberHandle } from './handles.ts'
-import { acceptAttr, INPUTS, FORMATS, pickerTypes } from '../tools/image-convert/formats.ts'
+import { acceptAttr, pickerTypes } from '../tools/image-convert/formats.ts'
 
 type Picker = (o: { multiple: boolean; types: ReturnType<typeof pickerTypes> }) => Promise<FileSystemFileHandle[]>
 const nativePicker = () => (window as unknown as { showOpenFilePicker?: Picker }).showOpenFilePicker
@@ -12,7 +12,7 @@ const TrayIcon = ({ size }: { size: number }) => (
 )
 export { TrayIcon }
 
-const LIVE = [...INPUTS.map((f) => FORMATS[f].label), 'PDF', 'MP4', 'MOV', 'WebM']
+const LIVE = ['JPG', 'PNG', 'PDF', 'MP4', 'MP3', 'ZIP', 'HEIC', 'GIF', 'MOV', '…']
 
 /** Open the file chooser. Chromium's own picker says "Open"; the <input> fallback is labelled "Upload" by the browser. */
 export async function chooseFiles(input: HTMLInputElement | null, onFiles: (f: File[]) => void) {

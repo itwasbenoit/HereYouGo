@@ -30,6 +30,8 @@ export interface ToolDef {
   media?: { target: Target; level?: Level }
   /** archive tools: open and take files out, open and save as ZIP, or make a ZIP from any files */
   archive?: 'extract' | 'zip' | 'create'
+  /** the "All tools" list: false = not listed (a search-only variant of a listed tool), a string = the label to show there */
+  list?: false | string
   /** what the drop area asks for: 'video', 'sound file' */
   noun?: string
   /** image tools: smart edits that start switched on (the photo workbench with these chosen) */
@@ -144,7 +146,28 @@ function aiTools(): ToolDef[] {
   ]
 }
 
-export const TOOLS: ToolDef[] = [
+/** Tools that only exist as their own URL for search. Their job is covered by a listed tool, so "All tools" skips them. */
+const UNLISTED = [
+  'heic-to-png', 'webp-to-png', 'webp-to-jpg', 'png-to-jpg', 'jpg-to-png', 'png-to-webp', 'jpg-to-webp', 'avif-to-jpg',
+  'jpg-to-pdf', 'png-to-pdf', 'jpg-to-gif', 'png-to-gif',
+  'mp4-to-gif', 'mov-to-gif', 'webm-to-gif', 'webm-to-mp4', 'mp4-to-mp3',
+  'extract-zip', 'extract-rar', 'extract-7z', 'extract-tar-gz', '7z-to-zip', 'tar-to-zip',
+]
+/** The label "All tools" shows when it should say more than the page's h1. */
+const LIST_LABEL: Record<string, string> = {
+  'image-converter': 'Convert images (HEIC, WebP, PNG, JPG…)',
+  'images-to-gif': 'Images to GIF',
+  'compress-video': 'Compress or trim video',
+  'open-archive': 'Open ZIP, RAR, 7z and TAR',
+  'rar-to-zip': 'RAR, 7z or TAR to ZIP',
+  'extract-audio': 'Take the sound out of a video',
+}
+
+const EDIT_PICTURE = (slug: string, title: string, h1: string, description: string): ToolDef => ({
+  slug, title, h1, description, group: 'images', status: 'live', engine: 'image-convert', noun: 'picture',
+})
+
+const ALL: ToolDef[] = [
   pair('heic', 'jpeg', {
     note: 'Works for iPhone photos. Safari converts natively; other browsers load a small HEIC decoder on first use.',
   }),
@@ -166,6 +189,8 @@ export const TOOLS: ToolDef[] = [
     engine: 'image-convert',
     from: ['heic', 'webp', 'avif', 'png', 'jpeg', 'gif', 'bmp'],
   },
+  EDIT_PICTURE('resize-image', 'Resize Image: Make a Picture Smaller. Free, Private', 'Resize image', 'Change the size of a picture, or make several the same size. In your browser. Your pictures never leave your device: no upload, no account.'),
+  EDIT_PICTURE('crop-image', 'Crop Image: Cut and Turn a Picture. Free, Private', 'Crop and turn image', 'Cut a picture to the part you want, or turn it the right way up. In your browser. Your pictures never leave your device.'),
   ...pdfTools(),
   ...slideshowTools(),
   ...gifTools(),
@@ -173,6 +198,11 @@ export const TOOLS: ToolDef[] = [
   ...archiveTools(),
   ...aiTools(),
 ]
+
+export const TOOLS: ToolDef[] = ALL.map((t) => {
+  const label = LIST_LABEL[t.slug]
+  return UNLISTED.includes(t.slug) ? { ...t, list: false } : label ? { ...t, list: label } : t
+})
 
 export const liveTools = () => TOOLS.filter((t) => t.status === 'live')
 

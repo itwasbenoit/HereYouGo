@@ -1,8 +1,9 @@
 import { GROUPS, TOOLS, type ToolGroup } from '../tools/registry.ts'
 
-/** Every tool, as plain links: the way to a tool you already know the name of. */
+/** The tools worth naming, as plain links. Search-only variants (JPG to PNG, Unzip…) have their own pages but are covered by a tool here. */
 export function ToolsList() {
-  const groups = (Object.keys(GROUPS) as ToolGroup[]).filter((g) => TOOLS.some((t) => t.group === g && t.status === 'live'))
+  const listed = TOOLS.filter((t) => t.status === 'live' && t.list !== false)
+  const groups = (Object.keys(GROUPS) as ToolGroup[]).filter((g) => listed.some((t) => t.group === g))
   const soon = TOOLS.filter((t) => t.status === 'soon')
   return (
     <footer className="tools" id="tools" aria-labelledby="tools-h">
@@ -11,7 +12,7 @@ export function ToolsList() {
         {groups.map((g) => (
           <div key={g} className="tools-col">
             <h3>{GROUPS[g]}</h3>
-            <ul>{TOOLS.filter((t) => t.group === g && t.status === 'live').map((t) => <li key={t.slug}><a href={`/${t.slug}/`}>{t.h1}</a></li>)}</ul>
+            <ul>{listed.filter((t) => t.group === g).map((t) => <li key={t.slug}><a href={`/${t.slug}/`}>{t.list || t.h1}</a></li>)}</ul>
           </div>
         ))}
       </div>
