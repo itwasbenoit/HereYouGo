@@ -103,6 +103,8 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const itemsRef = useRef<Item[]>([]); itemsRef.current = all
   const chosenRef = useRef<Record<string, Choice>>({}); chosenRef.current = chosen
   const liveTimer = useRef<number | undefined>(undefined)
+  /** the next conversion of the open picture came from the panel: show its Result */
+  const toResult = useRef(false)
   const previewing = useRef(false)
   const [view, setView] = useState<'new' | 'original'>(firstView)
   const capsRef = useRef<Capabilities | null>(null); capsRef.current = caps
@@ -202,6 +204,9 @@ export function Hub({ tool }: { tool?: ToolDef }) {
 
   // ---- running ------------------------------------------------------------------------------------------------------
   const run = useCallback((id: string, file: File, meta: FileMeta, choice: Choice) => {
+    // A change made in the panel (format, size, quality, smart edits) shows its Result when it is ready. Crop edits stay where they are.
+    const focusResult = toResult.current && selIdRef.current === id
+    if (focusResult) toResult.current = false
     const edit = itemsRef.current.find((x) => x.id === id)?.edit
     // Smart edits: the background choice, and how much bigger the Size slider asks for (past "Original" is AI).
     const it0 = itemsRef.current.find((x) => x.id === id)
@@ -267,7 +272,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
         const url = URL.createObjectURL(r.blob); urls.current.add(url)
         const out: Out = { blob: r.blob, url, name: outputName(smartOn ? `${aiName(file.name, job)}.png` : file.name, to), w: r.width, h: r.height, decoder: r.decoder }
         swap({ to, status: 'done', out })
-        if (smartOn && selIdRef.current === id) setView('new') // the smart edit is what you came to see
+        if ((smartOn || focusResult) && selIdRef.current === id) setView('new') // what you just changed is what you came to see
         void record(id, file, meta, to, out)
       },
       (e: Error & { code?: string }) => { if (runs.current.get(id) === token && e.code !== 'cancelled') setItems((xs) => xs.map((x) => (x.id === id ? { ...x, job: { to, status: 'error', error: e.message }, busy: undefined } : x))) },
@@ -328,8 +333,10 @@ export function Hub({ tool }: { tool?: ToolDef }) {
 
   /** Switching format re-runs every file of that kind with the new target. */
   const switchTo = (g: Group, to: Choice) => {
+    toResult.current = true
     setChosen((c) => ({ ...c, [g.id]: to }))
     for (const i of items) if (i.meta && groupId(i.meta.kind) === g.id && i.job) run(i.id, i.file, i.meta, to)
+    toResult.current = false
   }
   /** From the Format row: a format (one file each) or PDF/GIF (all in one). Going into PDF/GIF drops the single-file results; coming back remakes them. */
   const pickFormat = (g: Group, p: Pick) => {
@@ -346,8 +353,10 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const rerunAll = (override: Record<string, Choice> = {}) => {
     window.clearTimeout(liveTimer.current); dirty.current = false
     if (activeCombine) return
+    toResult.current = true
     // the picture on screen first, then the rest
     ;[...items].sort((x, y) => +(y.id === selId) - +(x.id === selId)).forEach((i) => { const c = i.meta && (override[groupId(i.meta.kind)] ?? chosen[groupId(i.meta.kind)]); if (i.job && i.meta && c) run(i.id, i.file, i.meta, c) })
+    toResult.current = false
   }
   const setOpt = (patch: Partial<Omit<ConvertOptions, 'to'>>, now: boolean) => { optsRef.current = { ...optsRef.current, ...patch }; setOpts((o) => ({ ...o, ...patch })); if (now) rerunAll(); else live() }
   const rerunRef = useRef(rerunAll); rerunRef.current = () => rerunAll()
@@ -395,7 +404,6 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   /** some picture carries its date, camera or location: then keeping or leaving them out is a choice */
   const hasDetails = items.some((i) => i.meta?.gps || i.meta?.make || i.meta?.model || i.meta?.taken)
   const before = done.reduce((n, i) => n + (i.orig ?? i.file).size, 0)
-  const grew = done.length === 1 && !!done[0].job?.out && !done[0].job.out.same && done[0].job.out.blob.size > done[0].file.size * 1.05 && (done[0].job.to === 'jpeg' || done[0].job.to === 'webp')
   const after = done.reduce((n, i) => n + (i.job?.out?.blob.size ?? 0), 0)
   const downloadAll = () => saveMany(done.map((i) => ({ name: i.job!.out!.name, blob: i.job!.out!.blob })), 'hereyougo-files.zip')
 
@@ -526,7 +534,6 @@ export function Hub({ tool }: { tool?: ToolDef }) {
                   disabled={!!working || !done.length}
                   onClick={() => (done.length > 1 ? void downloadAll() : done[0]?.job?.out && download(done[0].job.out.blob, done[0].job.out.name))}
                   secondary={done.length > 1 && selOut && !working ? <button type="button" className="link solo" onClick={() => download(selOut.blob, selOut.name)}>Just {selOut.name}</button> : undefined}
-                  note={<>{grew && <p className="warn-note">This file is bigger than the original. Lower the Quality to make it smaller.</p>}</>}
                 />
               )}
             </div>

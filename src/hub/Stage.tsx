@@ -64,13 +64,14 @@ export function Stage({ item, view, onView, onEdit, bar, combined }: {
   ) : undefined
   const stats = (
     <Stats id={showResult ? 'new' : 'old'}>
+      {m && <Stat label="Type"><b>{showResult ? `${kindWord(m)} → ${out!.name.split('.').pop()!.toUpperCase().replace('JPEG', 'JPG')}` : kindWord(m)}</b></Stat>}
       {dims && <Stat label="Dimensions"><b>{dims[0]} × {dims[1]}</b>{resized && origDims && <small>was {origDims[0]} × {origDims[1]}</small>}</Stat>}
       <Stat label="File size"><SizeChange before={showResult ? out!.size : item.size} /></Stat>
     </Stats>
   )
 
   return (
-    <StageFrame top={<FileBar {...bar} title={showCombined ? combined!.name : out ? out.name : item.name} stats={showCombined ? combined!.stats : stats} aside={aside} />}>
+    <StageFrame top={<FileBar {...bar} title={showCombined ? combined!.name : showResult ? out!.name : item.name} stats={showCombined ? combined!.stats : stats} aside={aside} />}>
       {showCombined ? combined!.node : canCrop && !showResult && view === 'original' ? (
         <Cropper key={item.id} src={item.preview!.url} width={item.dims![0]} height={item.dims![1]} edit={item.edit} busy={item.status === 'working'} busyText={item.busy} onChange={onEdit} />
       ) : (
