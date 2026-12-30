@@ -2,10 +2,10 @@
 // (iPhones often send HEIC with no type at all). Pure: runs in tests, in the page and in workers.
 import { sniff as sniffImage, type ImageFormat } from '../tools/image-convert/formats.ts'
 
-export type Family = 'image' | 'pdf' | 'video' | 'audio' | 'archive' | 'unknown'
+export type Family = 'image' | 'pdf' | 'video' | 'audio' | 'archive' | 'text' | 'unknown'
 export type Kind =
   | { family: 'image'; format: ImageFormat }
-  | { family: 'pdf' | 'unknown'; format: string }
+  | { family: 'pdf' | 'unknown' | 'text'; format: string }
   | { family: 'video' | 'audio' | 'archive'; format: string }
 
 const ascii = (b: Uint8Array, from: number, to: number) => String.fromCharCode(...b.subarray(from, to))
@@ -44,7 +44,7 @@ export const kindKey = (k: Kind) => `${k.family}:${k.format}`
 const NAMES: Record<string, string> = {
   heic: 'HEIC', jpeg: 'JPG', png: 'PNG', webp: 'WebP', avif: 'AVIF', gif: 'GIF', bmp: 'BMP', pdf: 'PDF',
   mp4: 'MP4', mov: 'MOV', webm: 'WebM', mp3: 'MP3', m4a: 'M4A', wav: 'WAV', ogg: 'OGG', flac: 'FLAC',
-  zip: 'ZIP', rar: 'RAR', '7z': '7z', gz: 'GZ', bz2: 'BZ2', xz: 'XZ', zst: 'ZST', cab: 'CAB', tar: 'TAR', iso: 'ISO', unknown: 'Other',
+  md: 'Markdown', txt: 'Text', zip: 'ZIP', rar: 'RAR', '7z': '7z', gz: 'GZ', bz2: 'BZ2', xz: 'XZ', zst: 'ZST', cab: 'CAB', tar: 'TAR', iso: 'ISO', unknown: 'Other',
 }
 export const formatName = (f: string) => NAMES[f] ?? f.toUpperCase()
 
@@ -53,8 +53,22 @@ export function groupLabel(k: Kind, n: number): string {
   const name = formatName(k.format)
   const noun =
     k.family === 'image' ? (k.format === 'heic' || k.format === 'jpeg' ? 'photo' : 'image')
-    : k.family === 'video' ? 'video' : k.family === 'audio' ? 'audio file' : k.family === 'archive' ? 'archive'
+    : k.family === 'video' ? 'video' : k.family === 'audio' ? 'audio file' : k.family === 'archive' ? 'archive' : k.family === 'text' ? 'file'
     : k.family === 'unknown' ? 'file' : ''
   if (!noun) return `${n} ${name}`
   return `${n} ${name} ${n === 1 ? noun : noun + 's'}`
+}
+
+const MARKDOWN_EXT = /\.(md|markdown|mdown|mkd)$/i
+const TEXT_EXT = /\.(txt|text)$/i
+/**
+ * Text has no signature, so for it (and only it) the name decides, and the bytes must agree: no NUL bytes, and
+ * valid UTF-8 or at least mostly printable. Returns undefined for anything else.
+ */
+export function detectText(name: string, head: Uint8Array): Kind | undefined {
+  const format = MARKDOWN_EXT.test(name) ? 'md' : TEXT_EXT.test(name) ? 'txt' : undefined
+  if (!format) return undefined
+  let odd = 0
+  for (const x of head) { if (x === 0) return undefined; if (x < 9 || (x > 13 && x < 32)) odd++ }
+  return odd > head.length / 50 ? undefined : { family: 'text', format }
 }

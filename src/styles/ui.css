@@ -184,6 +184,7 @@
 /* PDF workbench */
 .pg-canvas{display:block;width:100%;height:auto;background:#fff;border-radius:6px;box-shadow:0 0 0 1px var(--line)}
 .pgrid{list-style:none;padding:0;align-items:start;display:grid;grid-template-columns:repeat(auto-fill,var(--cell,200px));justify-content:start;gap:12px}
+.text-pages{transition:opacity .15s}.text-pages.busy{opacity:.55}
 .pg{display:flex;flex-direction:column;gap:6px;background:#f6f2e8;border:2px solid transparent;border-radius:var(--r-md);padding:8px;cursor:grab;transition:border-color .15s,opacity .15s}
 .pg.over{border-color:var(--ink);background:var(--yellow-soft)}
 .pg-bar{display:flex;align-items:center;gap:2px}.pg-bar b{margin-right:auto;font-size:.85rem;color:var(--ink2)}

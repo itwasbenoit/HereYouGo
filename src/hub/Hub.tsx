@@ -47,6 +47,7 @@ const GifBench = lazy(() => import('./GifBench.tsx').then((m) => ({ default: m.G
 const MediaBench = lazy(() => import('./MediaBench.tsx').then((m) => ({ default: m.MediaBench })))
 const PdfBench = lazy(() => import('./PdfBench.tsx').then((m) => ({ default: m.PdfBench })))
 const ArchiveBench = lazy(() => import('./ArchiveBench.tsx').then((m) => ({ default: m.ArchiveBench })))
+const TextBench = lazy(() => import('./TextBench.tsx').then((m) => ({ default: m.TextBench })))
 const ZipBench = lazy(() => import('./ZipBench.tsx').then((m) => ({ default: m.ZipBench })))
 const PdfPreview = lazy(() => import('./combine/PdfPreview.tsx'))
 
@@ -72,7 +73,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   /** one drop can hold different kinds of files: this is the kind being worked on ('What first?') */
   const [focus, setFocus] = useState<Focus | null>(null)
   const fam = (i: Item) => i.meta?.kind.family
-  const inFocus = (i: Item, f: Focus) => !i.meta || (f === 'photos' ? fam(i) === 'image' : f === 'pdf' ? fam(i) === 'pdf' : f === 'join' ? fam(i) === 'image' || fam(i) === 'pdf' : f === 'media' ? fam(i) === 'video' || fam(i) === 'audio' : fam(i) === 'archive')
+  const inFocus = (i: Item, f: Focus) => !i.meta || (f === 'photos' ? fam(i) === 'image' : f === 'pdf' ? fam(i) === 'pdf' : f === 'join' ? fam(i) === 'image' || fam(i) === 'pdf' : f === 'media' ? fam(i) === 'video' || fam(i) === 'audio' : f === 'text' ? fam(i) === 'text' : fam(i) === 'archive')
   const activeFocus = focus && all.some((i) => i.meta && inFocus(i, focus)) ? focus : null
   const items = useMemo(() => (activeFocus ? all.filter((i) => inFocus(i, activeFocus)) : all), [all, activeFocus]) // eslint-disable-line react-hooks/exhaustive-deps
   const [chosen, setChosen] = useState<Record<string, Choice>>({})
@@ -146,7 +147,10 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const dragging = useWindowDrop(addFiles)
 
   // PDFs (alone or joined with pictures) get their own workbench. Pictures going into one PDF stay on this one.
-  const showPdf = tool?.archive !== 'create' && (tool?.engine === 'pdf' || items.some((i) => i.meta?.kind.family === 'pdf'))
+  // Markdown and text files open into the text-to-PDF workbench.
+  const textSources = items.filter((i): i is Item & { meta: FileMeta } => i.meta?.kind.family === 'text')
+  const showText = tool?.archive !== 'create' && textSources.length > 0 && (tool?.engine === 'text' || textSources.length === items.length)
+  const showPdf = !showText && tool?.archive !== 'create' && (tool?.engine === 'pdf' || items.some((i) => i.meta?.kind.family === 'pdf'))
   const pdfSources = items.filter((i): i is Item & { meta: FileMeta } => !!i.meta && (i.meta.kind.family === 'pdf' || i.meta.kind.family === 'image'))
 
   // Videos and sound open straight into their workbench, like photos and PDFs: preview, edit, then the format at the end.
@@ -424,11 +428,12 @@ export function Hub({ tool }: { tool?: ToolDef }) {
     pdfs: all.filter((i) => fam(i) === 'pdf').map(() => 'PDF'),
     media: { video: all.filter((i) => fam(i) === 'video').length, audio: all.filter((i) => fam(i) === 'audio').length, names: all.filter((i) => fam(i) === 'video' || fam(i) === 'audio').map((i) => i.meta!.kind.format.toUpperCase()) },
     archives: all.filter((i) => fam(i) === 'archive').map((i) => i.meta!.kind.format.toUpperCase()),
+    texts: all.filter((i) => fam(i) === 'text').map((i) => formatName(i.meta!.kind.format)),
   }
-  const kindCount = +!!kinds.photos.length + +!!kinds.pdfs.length + +!!(kinds.media.video + kinds.media.audio) + +!!kinds.archives.length
+  const kindCount = +!!kinds.photos.length + +!!kinds.pdfs.length + +!!(kinds.media.video + kinds.media.audio) + +!!kinds.archives.length + +!!kinds.texts.length
   const waitingForKinds = !tool && !activeFocus && all.length > 1 && all.some((i) => !i.meta)
   const sorting = !tool && !activeFocus && all.length > 1 && !all.some((i) => !i.meta) && kindCount > 1
-  const title = tool && empty ? (tool.engine === 'video-gif' ? 'Drop your video here' : tool.engine === 'media' || tool.engine === 'archive' ? `Drop your ${tool.noun ?? 'video'} here` : tool.engine === 'pdf' && !tool.from ? 'Drop your PDF here' : `Drop your ${tool.from?.length === 1 ? formatName(tool.from[0]) : 'image'} files here`) : 'Drop anything.'
+  const title = tool && empty ? (tool.engine === 'video-gif' ? 'Drop your video here' : tool.engine === 'media' || tool.engine === 'archive' || tool.engine === 'text' ? `Drop your ${tool.noun ?? 'video'} here` : tool.engine === 'pdf' && !tool.from ? 'Drop your PDF here' : `Drop your ${tool.from?.length === 1 ? formatName(tool.from[0]) : 'image'} files here`) : 'Drop anything.'
   const fullDims = sel && orientedDims(sel)
   // Past "Original" the Size slider makes the picture bigger with AI, as far as this picture can go in a browser.
   const maxBig = aiSupported() && fullDims ? bestScale(fullDims[0], fullDims[1]) || 1 : 1
@@ -508,6 +513,8 @@ export function Hub({ tool }: { tool?: ToolDef }) {
         </main>
       ) : waitingForKinds ? waiting : sorting ? (
         <Sort choices={sortChoices(kinds)} onPick={setFocus} onClear={clearAll} />
+      ) : showText ? (
+        <Suspense fallback={waiting}><TextBench sources={textSources} initial={tool?.text} skipped={items.length - textSources.length} onAdd={addFiles} onRemove={remove} /></Suspense>
       ) : showPdf ? (
         <Suspense fallback={waiting}><PdfBench sources={pdfSources} pool={pool.current} initial={tool?.action} skipped={items.filter((i) => i.meta && !pdfSources.includes(i as never)).length} onAdd={addFiles} onRemove={remove} /></Suspense>
       ) : showZip ? (

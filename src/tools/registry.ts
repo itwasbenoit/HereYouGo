@@ -6,7 +6,7 @@ import type { Level, Target } from './media/settings.ts'
 
 export type ToolGroup = 'images' | 'pdf' | 'audio-video' | 'archives' | 'ai'
 export type PdfAction = 'merge' | 'pages' | 'split' | 'images' | 'jpg' | 'smaller'
-export type Engine = 'image-convert' | 'pdf' | 'video-gif' | 'media' | 'archive'
+export type Engine = 'image-convert' | 'pdf' | 'video-gif' | 'media' | 'archive' | 'text'
 
 export interface ToolDef {
   slug: string
@@ -24,6 +24,8 @@ export interface ToolDef {
   note?: string
   /** image tools: put all the pictures in ONE file (they start on the photo workbench with this format picked) */
   combine?: 'pdf' | 'gif'
+  /** text tools: how the file is read to begin with */
+  text?: 'md' | 'txt'
   /** pdf tools: which action starts as soon as files arrive */
   action?: PdfAction
   /** media tools: what starts selected once a file arrives */
@@ -66,6 +68,14 @@ function pair(from: ImageFormat, to: OutputFormat, extra: Partial<ToolDef> = {})
 }
 
 const PRIVATE = 'Your files never leave your device: no upload, no account, no limits, no watermark.'
+function textTools(): ToolDef[] {
+  const t = (slug: string, title: string, h1: string, description: string, text: 'md' | 'txt', noun: string): ToolDef =>
+    ({ slug, title, h1, description: `${description} In your browser. ${PRIVATE}`, group: 'pdf', status: 'live', engine: 'text', text, noun })
+  return [
+    t('markdown-to-pdf', 'Markdown to PDF Converter: Free, Private, No Upload', 'Markdown to PDF', 'Turn a Markdown file into a clean PDF with real text.', 'md', 'Markdown file'),
+    t('txt-to-pdf', 'Text to PDF Converter: Free, Private, No Upload', 'Text to PDF', 'Turn a text file into a PDF, line for line.', 'txt', 'text file'),
+  ]
+}
 function pdfTools(): ToolDef[] {
   const t = (slug: string, title: string, h1: string, description: string, action: ToolDef['action'], extra: Partial<ToolDef> = {}): ToolDef =>
     ({ slug, title, h1, description: `${description} In your browser. ${PRIVATE}`, group: 'pdf', status: 'live', engine: 'pdf', action, ...extra })
@@ -218,6 +228,7 @@ const ALL: ToolDef[] = [
   EDIT_PICTURE('resize-image', 'Resize Image: Make a Picture Smaller. Free, Private', 'Resize image', 'Change the size of a picture, or make several the same size. In your browser. Your pictures never leave your device: no upload, no account.'),
   EDIT_PICTURE('crop-image', 'Crop Image: Cut and Turn a Picture. Free, Private', 'Crop and turn image', 'Cut a picture to the part you want, or turn it the right way up. In your browser. Your pictures never leave your device.'),
   ...pdfTools(),
+  ...textTools(),
   ...slideshowTools(),
   ...gifTools(),
   ...mediaTools(),

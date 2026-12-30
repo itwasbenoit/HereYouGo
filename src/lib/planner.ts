@@ -89,7 +89,7 @@ export function planGroups(files: PlanFile[], caps: Capabilities): Group[] {
     const key = groupId(f.meta.kind)
     by.set(key, [...(by.get(key) ?? []), f])
   }
-  const order = ['image', 'pdf', 'video', 'audio', 'archive', 'unknown']
+  const order = ['image', 'pdf', 'video', 'audio', 'archive', 'text', 'unknown']
   return [...by.entries()]
     .map(([id, fs]) => {
       const formats = [...new Set(fs.map((f) => f.meta.kind.format))]

@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react'
 
 /** What to open first, when one drop holds different kinds of files. */
-export type Focus = 'photos' | 'pdf' | 'join' | 'media' | 'archive'
+export type Focus = 'photos' | 'pdf' | 'join' | 'media' | 'archive' | 'text'
 export interface SortChoice { focus: Focus; title: string; detail: string; action: string; tone: string }
 
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
 
 /** The choices a drop offers: one per kind of file, plus "join into one PDF" when photos and PDFs came together. */
-export function sortChoices(c: { photos: string[]; pdfs: string[]; media: { video: number; audio: number; names: string[] }; archives: string[] }): SortChoice[] {
+export function sortChoices(c: { photos: string[]; pdfs: string[]; media: { video: number; audio: number; names: string[] }; archives: string[]; texts: string[] }): SortChoice[] {
   const out: SortChoice[] = []
   if (c.photos.length) out.push({ focus: 'photos', title: n(c.photos.length, 'photo'), detail: [...new Set(c.photos)].join(', '), action: 'Convert, crop, resize', tone: 'var(--orange)' })
   if (c.pdfs.length) out.push({ focus: 'pdf', title: n(c.pdfs.length, 'PDF'), detail: 'PDF', action: 'Compress, split, pictures', tone: 'var(--rust)' })
@@ -15,6 +15,7 @@ export function sortChoices(c: { photos: string[]; pdfs: string[]; media: { vide
   const m = c.media
   if (m.video + m.audio) out.push({ focus: 'media', title: [m.video ? n(m.video, 'video') : '', m.audio ? n(m.audio, 'sound clip') : ''].filter(Boolean).join(' and '), detail: [...new Set(m.names)].join(', '), action: 'Convert, trim, make a GIF', tone: 'var(--blue)' })
   if (c.archives.length) out.push({ focus: 'archive', title: n(c.archives.length, 'archive'), detail: [...new Set(c.archives)].join(', '), action: 'Open or repack', tone: 'var(--teal)' })
+  if (c.texts.length) out.push({ focus: 'text', title: n(c.texts.length, 'text file'), detail: [...new Set(c.texts)].join(', '), action: 'Make a PDF', tone: 'var(--rust)' })
   return out
 }
 

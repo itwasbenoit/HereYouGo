@@ -100,14 +100,16 @@ export const AUDIO_EXTS = ['.mp3', '.m4a', '.wav', '.ogg', '.oga', '.flac']
 
 /** Archives we can open. */
 export const ARCHIVE_TYPES = ['application/zip', 'application/x-zip-compressed', 'application/vnd.rar', 'application/x-rar-compressed', 'application/x-7z-compressed', 'application/x-tar', 'application/gzip', 'application/x-bzip2', 'application/x-xz', 'application/zstd', 'application/vnd.ms-cab-compressed', 'application/x-iso9660-image']
+export const TEXT_TYPES = ['text/markdown', 'text/plain']
+export const TEXT_EXTS = ['.md', '.markdown', '.txt']
 export const ARCHIVE_EXTS = ['.zip', '.rar', '.7z', '.tar', '.gz', '.tgz', '.bz2', '.tbz2', '.xz', '.txz', '.zst', '.cab', '.iso']
 
 /** Value for <input accept>. HEIC is listed explicitly, by type and extension, because some systems do not know its type. */
 export const acceptAttr = () =>
-  [...INPUTS.flatMap((f) => [FORMATS[f].mime, `.${FORMATS[f].ext}`]), 'image/heif', '.heif', '.jpeg', 'application/pdf', '.pdf', ...VIDEO_TYPES, ...VIDEO_EXTS, ...AUDIO_TYPES, ...AUDIO_EXTS, ...ARCHIVE_TYPES, ...ARCHIVE_EXTS].join(',')
+  [...INPUTS.flatMap((f) => [FORMATS[f].mime, `.${FORMATS[f].ext}`]), 'image/heif', '.heif', '.jpeg', 'application/pdf', '.pdf', ...VIDEO_TYPES, ...VIDEO_EXTS, ...AUDIO_TYPES, ...AUDIO_EXTS, ...ARCHIVE_TYPES, ...ARCHIVE_EXTS, ...TEXT_TYPES, ...TEXT_EXTS].join(',')
 
 /** Same list in the shape showOpenFilePicker wants. */
 export const pickerTypes = () => [{
-  description: 'Photos, images, PDFs, videos, sound and archives',
-  accept: Object.fromEntries([...INPUTS.map((f) => [FORMATS[f].mime, [`.${FORMATS[f].ext}`, ...(f === 'jpeg' ? ['.jpeg'] : []), ...(f === 'heic' ? ['.heif'] : [])]]), ['image/heif', ['.heif']], ['application/pdf', ['.pdf']], ...VIDEO_TYPES.map((t) => [t, VIDEO_EXTS]), ...AUDIO_TYPES.map((t) => [t, AUDIO_EXTS]), ...ARCHIVE_TYPES.map((t) => [t, ARCHIVE_EXTS])]) as Record<string, string[]>,
+  description: 'Photos, images, PDFs, text, videos, sound and archives',
+  accept: Object.fromEntries([...INPUTS.map((f) => [FORMATS[f].mime, [`.${FORMATS[f].ext}`, ...(f === 'jpeg' ? ['.jpeg'] : []), ...(f === 'heic' ? ['.heif'] : [])]]), ['image/heif', ['.heif']], ['application/pdf', ['.pdf']], ...VIDEO_TYPES.map((t) => [t, VIDEO_EXTS]), ...AUDIO_TYPES.map((t) => [t, AUDIO_EXTS]), ...ARCHIVE_TYPES.map((t) => [t, ARCHIVE_EXTS]), ...TEXT_TYPES.map((t) => [t, TEXT_EXTS])]) as Record<string, string[]>,
 }]

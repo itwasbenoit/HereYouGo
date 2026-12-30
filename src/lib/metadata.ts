@@ -1,6 +1,6 @@
 // Everything we can tell the person about a file before converting it. Reads only; changes nothing.
 import { inspectImage, type ImageFacts } from './inspect.ts'
-import { detectKind, type Kind } from './kinds.ts'
+import { detectKind, detectText, type Kind } from './kinds.ts'
 
 export interface FileMeta extends ImageFacts {
   kind: Kind
@@ -32,6 +32,7 @@ export async function readMeta(file: File): Promise<FileMeta> {
   let kind = detectKind(head)
   // An ISO disc image says so 32 KB in.
   if (kind.family === 'unknown' && file.size > 0x8006 && new TextDecoder().decode(await file.slice(0x8001, 0x8006).arrayBuffer()) === 'CD001') kind = { family: 'archive', format: 'iso' }
+  if (kind.family === 'unknown') kind = detectText(file.name, head) ?? kind
   const meta: FileMeta = { kind }
   if (kind.family === 'image' && kind.format === 'svg') {
     try {
