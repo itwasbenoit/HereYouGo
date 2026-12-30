@@ -95,7 +95,7 @@ export default {
   "Remove {name}": "Usuń {name}",
   "Add more files": "Dodaj więcej plików",
   "Best for each": "Najlepszy dla każdego",
-  "Best": "Top",
+  "Best": "Najlepszy",
   "Image": "Obraz",
   "Each picture": "Każdy obraz",
   "Or make a": "Albo utwórz",

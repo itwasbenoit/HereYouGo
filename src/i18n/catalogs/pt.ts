@@ -199,7 +199,7 @@ export default {
   "This SVG could not be optimized ({reason})": "Não foi possível otimizar este SVG ({reason})",
   "Cleared": "Limpo",
   "Drop your video here": "Solte seu vídeo aqui",
-  "Drop your {noun} here": "Solte seu {noun} aqui",
+  "Drop your {noun} here": "Solte aqui: {noun}",
   "Drop your PDF here": "Solte seu PDF aqui",
   "Drop your {format} files here": "Solte seus arquivos {format} aqui",
   "image": "imagem",
