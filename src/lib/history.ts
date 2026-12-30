@@ -1,3 +1,4 @@
+import { t, localeTag } from '../i18n/index.ts'
 // "Recent": a small list of what was converted. Records and tiny previews only, never the files themselves
 // (reconverting is cheap; storing photos is not). Everything stays in this browser, on this device.
 export interface HistoryRecord {
@@ -72,14 +73,14 @@ export const thumbUrl = (r: HistoryRecord) => (r.thumb ? URL.createObjectURL(new
 /** "just now", "5 minutes ago", "Today", "Yesterday", "3 days ago", "12 Jun" */
 export function ago(at: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - at) / 1000))
-  if (s < 60) return 'Just now'
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`
+  if (s < 60) return t('Just now')
+  if (s < 3600) return t('{n} min ago', { n: Math.floor(s / 60) })
   const d0 = new Date(now); d0.setHours(0, 0, 0, 0)
   const dayDiff = Math.round((d0.getTime() - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
-  if (dayDiff <= 0) return 'Today'
-  if (dayDiff === 1) return 'Yesterday'
-  if (dayDiff < 7) return `${dayDiff} days ago`
-  return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  if (dayDiff <= 0) return t('Today')
+  if (dayDiff === 1) return t('Yesterday')
+  if (dayDiff < 7) return t('{n, plural, one {# day ago} other {# days ago}}', { n: dayDiff })
+  return new Date(at).toLocaleDateString(localeTag(), { day: 'numeric', month: 'short' })
 }
 
 /** A small JPEG preview. Cheap to keep, and enough to recognise the picture. */

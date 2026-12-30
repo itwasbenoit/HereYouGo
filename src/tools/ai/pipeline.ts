@@ -8,6 +8,7 @@ import { CUTOUT_MODEL, UPSCALE_MODEL } from './models.ts'
 import { aiKey, type AiJob } from './settings.ts'
 import { bestScale, fits, type Scale } from './upscale.ts'
 import { cutoutWorker, upscaleWorker } from './workers.ts'
+import { t } from '../../i18n/index.ts'
 
 export { aiKey }
 /** Needs WebAssembly and a canvas that works off the page (every current browser; says no to old ones). */
@@ -50,9 +51,9 @@ export class AiPipeline {
     const pct = (f: number) => `${Math.round(f * 100)}%`
     const run = async <K extends 'cutout' | 'upscale'>(c: AiClient, label: string, working: string, req: Parameters<AiClient['run']>[0] & { kind: K }) => {
       this.ac = new AbortController()
-      await c.prepare((f) => say(`Downloading the ${label}… ${pct(f)}`), this.ac.signal); live()
-      say('Getting ready…')
-      const r = c.run(req as never, (stage: Stage, f: number) => say(stage === 'work' && req.kind === 'upscale' ? `${working} ${pct(f)}` : stage === 'work' ? working : 'Getting ready…')) as Run<{ blob: Blob; width: number; height: number }>
+      await c.prepare((f) => say(t('Downloading the {label}… {pct}', { label: t(label), pct: pct(f) })), this.ac.signal); live()
+      say(t('Getting ready…'))
+      const r = c.run(req as never, (stage: Stage, f: number) => say(stage === 'work' && req.kind === 'upscale' ? `${working} ${pct(f)}` : stage === 'work' ? working : t('Getting ready…'))) as Run<{ blob: Blob; width: number; height: number }>
       this.stop = r.cancel
       try { return await r.promise } finally { this.stop = undefined }
     }
@@ -62,10 +63,10 @@ export class AiPipeline {
     live()
     let w = 0, h = 0
     if (a.background !== 'keep') {
-      const r = await run(this.cutout, CUTOUT_MODEL.label, 'Cutting out…', { kind: 'cutout', file: cur }); live()
+      const r = await run(this.cutout, CUTOUT_MODEL.label, t('Cutting out…'), { kind: 'cutout', file: cur }); live()
       w = r.width; h = r.height
       if (a.background === 'blur') {
-        say('Blurring…')
+        say(t('Blurring…'))
         const cutBmp = await createImageBitmap(r.blob), origBmp = await createImageBitmap(cur, { imageOrientation: 'from-image' })
         try { cur = await encode(compose(cutBmp, origBmp, { kind: 'blur', amount: BLUR }, w, h), 'png', 1) } finally { cutBmp.close(); origBmp.close() }
       } else cur = r.blob
@@ -77,10 +78,10 @@ export class AiPipeline {
       if (!w) { const b = await createImageBitmap(cur, { imageOrientation: 'from-image' }); w = b.width; h = b.height; b.close() }
       const scale: Scale | 0 = fits(w, h, want) ? want : bestScale(w, h)
       if (scale) {
-        if (scale !== want) note = `Too big to make it ${want}× bigger, so it was made ${scale}× bigger.`
-        const r = await run(this.upscale, UPSCALE_MODEL.label, 'Making it bigger…', { kind: 'upscale', file: cur, scale }); live()
+        if (scale !== want) note = t('Too big to make it {want}× bigger, so it was made {scale}× bigger.', { want, scale })
+        const r = await run(this.upscale, UPSCALE_MODEL.label, t('Making it bigger…'), { kind: 'upscale', file: cur, scale }); live()
         cur = r.blob; factor = scale
-      } else note = 'This picture is too big to make bigger, so its size was kept.'
+      } else note = t('This picture is too big to make bigger, so its size was kept.')
     }
     const name = file.name.replace(/\.[^./\\]+$/, '') + '.png'
     return { file: new File([cur], name, { type: 'image/png' }), factor, note }

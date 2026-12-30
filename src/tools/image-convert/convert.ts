@@ -6,6 +6,7 @@ import { keepDetails } from './exif.ts'
 import type { OptimizeSettings } from '../image-svg/optimize.ts'
 import type { TraceSettings } from '../image-svg/settings.ts'
 import { FORMATS, sniff, type ImageFormat, type OutputFormat } from './formats.ts'
+import { t } from '../../i18n/index.ts'
 
 export interface ConvertOptions {
   to: OutputFormat
@@ -56,13 +57,13 @@ async function decode(file: Blob, from: ImageFormat | null): Promise<{ bitmap: I
     return { bitmap: await createImageBitmap(file, { imageOrientation: 'from-image' }), decoder: 'native' }
   } catch (nativeErr) {
     if (from !== 'heic') {
-      throw new ConvertError(from ? 'decode-failed' : 'unsupported', from ? `This ${FORMATS[from].label} file could not be read.` : 'This file is not a supported image.')
+      throw new ConvertError(from ? 'decode-failed' : 'unsupported', from ? t('This {format} file could not be read.', { format: FORMATS[from].label }) : t('This file is not a supported image.'))
     }
     try {
       const { heicTo } = await import('heic-to/csp') // 3 MB of JS+WASM, loaded only when the browser cannot decode HEIC itself
       return { bitmap: await heicTo({ blob: file, type: 'bitmap' }), decoder: 'wasm' }
     } catch (wasmErr) {
-      throw new ConvertError('decode-failed', `This HEIC file could not be read (${(wasmErr as Error)?.message ?? nativeErr}).`)
+      throw new ConvertError('decode-failed', t('This HEIC file could not be read ({reason}).', { reason: String((wasmErr as Error)?.message ?? nativeErr) }))
     }
   }
 }
@@ -116,7 +117,7 @@ export async function convertImage(file: Blob, o: ConvertOptions): Promise<Conve
   const blob = await canvas.convertToBlob({ type: mime, quality: o.quality })
   // Safari silently returns a PNG when asked for WebP. Never hand that back labelled as WebP.
   if (blob.type !== mime) {
-    throw new ConvertError('encode-unsupported', `This browser cannot create ${FORMATS[to].label} files. Pick JPG or PNG.`)
+    throw new ConvertError('encode-unsupported', t('This browser cannot create {format} files. Pick JPG or PNG.', { format: FORMATS[to].label }))
   }
   return { blob: await details(blob), from, decoder, width: w, height: h, srcWidth, srcHeight }
 }

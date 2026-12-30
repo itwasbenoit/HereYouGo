@@ -14,7 +14,7 @@ import { isEdited } from '../tools/image-convert/edit.ts'
 import { posterOf } from '../tools/video-gif/render.ts'
 import { RangeSlider, Segmented, SizeChange } from '../ui/index.ts'
 import { Stat, Stats, StageFrame } from '../ui/Stage.tsx'
-import { DownloadBar } from './DownloadBar.tsx'
+import { DownloadBar, dl } from './DownloadBar.tsx'
 import { Cropper } from './Cropper.tsx'
 import { Row, Stops } from './Fields.tsx'
 import { FileBar } from './FileBar.tsx'
@@ -22,12 +22,13 @@ import { MediaFormat, type Pick } from './MediaFormat.tsx'
 import { BenchCrumb } from './BenchCrumb.tsx'
 import { Panel, Step } from './Panel.tsx'
 import type { StageItem } from './Stage.tsx'
+import { t } from '../i18n/index.ts'
 
 export interface MediaSource { id: string; file: File; meta: FileMeta }
 interface Out { url?: string; name: string; bytes: number; blob?: Blob; /** written straight to a file the person chose */ saved: boolean }
 interface Entry { info?: MediaInfo; error?: string; s?: MediaSettings }
 
-const secs = (t: number) => (t >= 60 ? `${Math.floor(t / 60)} min ${Math.round(t % 60)} s` : `${(Math.round(t * 10) / 10).toString()} s`)
+const secs = (sec: number) => (sec >= 60 ? t('{m} min {s} s', { m: Math.floor(sec / 60), s: Math.round(sec % 60) }) : t('{n} s', { n: (Math.round(sec * 10) / 10).toString() }))
 
 type Picker = (o: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<FileSystemFileHandle>
 
@@ -154,7 +155,7 @@ export function MediaBench({ sources, skipped, initial, gifOk, onGif, onAdd, onR
 
   /** The playing video, in whatever turn the crop screen gives it. It loops inside the chosen part. */
   const clip = (style: React.CSSProperties) => sel && (
-    <video ref={player} src={src} style={style} muted autoPlay loop playsInline preload="auto" onTimeUpdate={keepInside} onLoadedMetadata={() => { if (player.current && s) player.current.currentTime = s.start }} aria-label={`Preview of ${sel.file.name}`} />
+    <video ref={player} src={src} style={style} muted autoPlay loop playsInline preload="auto" onTimeUpdate={keepInside} onLoadedMetadata={() => { if (player.current && s) player.current.currentTime = s.start }} aria-label={t('Preview of {name}', { name: sel.file.name })} />
   )
   const cropping = !!info?.video && !!s && video && !showingResult && !e.error
 
@@ -166,15 +167,15 @@ export function MediaBench({ sources, skipped, initial, gifOk, onGif, onAdd, onR
           onSelect={setSelId} onRemove={onRemove} onAdd={onAdd}
           stats={
             <Stats id={showingResult ? 'out' : 'in'}>
-              {info?.video && <Stat label="Dimensions"><b>{showingResult && dims ? `${dims[0]} × ${dims[1]}` : `${info.video.width} × ${info.video.height}`}</b></Stat>}
-              {info && <Stat label="Length"><b>{secs(showingResult && s ? s.end - s.start : info.duration)}</b></Stat>}
-              <Stat label="File size"><SizeChange before={showingResult ? out.bytes : sel.file.size} /></Stat>
+              {info?.video && <Stat label={t('Dimensions')}><b>{showingResult && dims ? `${dims[0]} × ${dims[1]}` : `${info.video.width} × ${info.video.height}`}</b></Stat>}
+              {info && <Stat label={t('Length')}><b>{secs(showingResult && s ? s.end - s.start : info.duration)}</b></Stat>}
+              <Stat label={t('File size')}><SizeChange before={showingResult ? out.bytes : sel.file.size} /></Stat>
             </Stats>
           }
           aside={out && !out.saved ? (
-            <div className="seg" role="group" aria-label="View">
-              <button type="button" aria-pressed={view === 'edit'} onClick={() => setView('edit')}>Edit</button>
-              <button type="button" aria-pressed={view === 'result'} onClick={() => setView('result')}>Result</button>
+            <div className="seg" role="group" aria-label={t('View')}>
+              <button type="button" aria-pressed={view === 'edit'} onClick={() => setView('edit')}>{t('Edit')}</button>
+              <button type="button" aria-pressed={view === 'result'} onClick={() => setView('result')}>{t('Result')}</button>
             </div>
           ) : undefined}
           extra={<>
@@ -186,11 +187,11 @@ export function MediaBench({ sources, skipped, initial, gifOk, onGif, onAdd, onR
         <Cropper key={sel.id} media={clip} width={info.video.width} height={info.video.height} edit={s.edit} busy={busy} onChange={(ed) => change({ edit: ed })} />
       ) : (
         <div className={`canvas media${(showingResult ? video : isVideoFile) ? '' : ' sound'}`}>
-          {e.error ? <div className="nopreview"><b>Oops</b><span>{e.error}</span></div>
-            : showingResult && out.saved ? <div className="nopreview"><b>Saved</b><span>{out.name} is on your device ({formatBytes(out.bytes)}).</span></div>
-            : showingResult ? media(out.url, `Result: ${out.name}`)
-            : media(src, `Preview of ${sel.file.name}`, keepInside)}
-          {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />Converting… {Math.round((j.progress ?? 0) * 100)}%</div>}
+          {e.error ? <div className="nopreview"><b>{t('Oops')}</b><span>{e.error}</span></div>
+            : showingResult && out.saved ? <div className="nopreview"><b>{t('Saved')}</b><span>{t('{name} is on your device ({size}).', { name: out.name, size: formatBytes(out.bytes) })}</span></div>
+            : showingResult ? media(out.url, t('Result: {name}', { name: out.name }))
+            : media(src, t('Preview of {name}', { name: sel.file.name }), keepInside)}
+          {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />{t('Converting… {pct}%', { pct: Math.round((j.progress ?? 0) * 100) })}</div>}
         </div>
       )}
       {j.failed && <p className="warn-note" role="alert">{j.failed}</p>}
@@ -199,29 +200,29 @@ export function MediaBench({ sources, skipped, initial, gifOk, onGif, onAdd, onR
 
   const targetLabel = s ? TARGETS[s.target].label : ''
   const note = s && info && !busy && (
-    !canPick && bigOut && estimate > BIG_RESULT ? `The ${targetLabel} will be about ${formatBytes(estimate)}. This browser keeps it in memory while it works, so it may fail on a phone or a small computer. Chrome and Edge can save straight to disk, or you can make it smaller first.`
-    : s.level === 'keep' && isVideoTarget(s.target) && (s.start > 0.001 || s.end < info.duration - 0.001) ? 'With "Keep" the video is cut at the nearest key moment, so it can start a little early. Pick another quality to cut exactly.'
+    !canPick && bigOut && estimate > BIG_RESULT ? t('The {format} will be about {size}. This browser keeps it in memory while it works, so it may fail on a phone or a small computer. Chrome and Edge can save straight to disk, or you can make it smaller first.', { format: targetLabel, size: formatBytes(estimate) })
+    : s.level === 'keep' && isVideoTarget(s.target) && (s.start > 0.001 || s.end < info.duration - 0.001) ? t('With "Keep" the video is cut at the nearest key moment, so it can start a little early. Pick another quality to cut exactly.')
     : undefined)
-  const working = busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Converting… {Math.round((j.progress ?? 0) * 100)}%</span> : null
+  const working = busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{t('Converting… {pct}%', { pct: Math.round((j.progress ?? 0) * 100) })}</span> : null
 
   return (
     <main className="bench">
       <BenchCrumb onBack={onBack} skipped={skipped} />
-      <p className="sr-only" aria-live="polite">{busy ? 'Converting' : out && !stale ? `${targetLabel} ready, ${formatBytes(out.bytes)}` : ''}</p>
+      <p className="sr-only" aria-live="polite">{busy ? t('Converting') : out && !stale ? t('{format} ready, {size}', { format: targetLabel, size: formatBytes(out.bytes) }) : ''}</p>
       <div className="bench-grid">
         <div className="stage-col">
           {stage}
           {sel && (
             <DownloadBar
               summary={working
-                ?? (!info && !e.error ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Reading your file…</span>
-                : out && !stale ? (out.saved ? <span className="dl-sum-t">Saved · <SizeChange before={sel.file.size} after={out.bytes} /></span> : <SizeChange before={sel.file.size} after={out.bytes} />)
-                : info && !e.error ? <span className="dl-sum-t">About <SizeChange before={sel.file.size} after={estimate} /></span>
+                ?? (!info && !e.error ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{t('Reading your file…')}</span>
+                : out && !stale ? (out.saved ? <span className="dl-sum-t">{t('Saved ·')} <SizeChange before={sel.file.size} after={out.bytes} /></span> : <SizeChange before={sel.file.size} after={out.bytes} />)
+                : info && !e.error ? <span className="dl-sum-t">{t('About')} <SizeChange before={sel.file.size} after={estimate} /></span>
                 : '')}
-              label={!out || stale ? (canPick && bigOut ? `Save ${targetLabel}…` : `Convert to ${targetLabel}`) : out?.saved ? 'Saved' : `Download ${targetLabel}`}
+              label={!out || stale ? (canPick && bigOut ? t('Save {format}…', { format: targetLabel }) : t('Convert to {format}', { format: targetLabel })) : out?.saved ? t('Saved') : dl('Download {format}', { format: targetLabel })}
               disabled={!out || stale ? !info || !!e.error || busy : !out?.blob || busy || stale}
               onClick={() => (!out || stale ? void convertNow() : out?.blob && download(out.blob, out.name))}
-              secondary={busy ? <button type="button" className="link solo" onClick={cancel}>Cancel</button> : undefined}
+              secondary={busy ? <button type="button" className="link solo" onClick={cancel}>{t('Cancel')}</button> : undefined}
               note={note ? <p className="warn-note">{note}</p> : undefined}
             />
           )}
@@ -229,40 +230,40 @@ export function MediaBench({ sources, skipped, initial, gifOk, onGif, onAdd, onR
         <Panel>
           {s && info && (
             <>
-              <Step title="Which part">
+              <Step title={t('Which part')}>
                 <div className="adj roomy">
-                  <div className="fld"><span className="fld-row"><span>Keep <b className="tnum">{clock(s.start)} – {clock(s.end)}</b></span>
+                  <div className="fld"><span className="fld-row"><span>{t('Keep')} <b className="tnum">{clock(s.start)} – {clock(s.end)}</b></span>
                     <span className="fld-aside tnum"><b>{secs(s.end - s.start)}</b></span></span>
-                    <RangeSlider value={{ start: s.start, end: s.end }} limits={{ min: 0, max: info.duration, minSpan: Math.min(0.5, info.duration), maxSpan: Infinity }} labels={['0:00', clock(info.duration).replace(/\.\d$/, '')]} text={(v) => `${secs(v)} into the file`} onChange={(r) => change(r)} />
+                    <RangeSlider value={{ start: s.start, end: s.end }} limits={{ min: 0, max: info.duration, minSpan: Math.min(0.5, info.duration), maxSpan: Infinity }} labels={['0:00', clock(info.duration).replace(/\.\d$/, '')]} text={(v) => t('{time} into the file', { time: secs(v) })} onChange={(r) => change(r)} />
                   </div>
                 </div>
               </Step>
 
               {(video || s.target === 'mp3' || s.target === 'm4a') && (
-                <Step title="Size and quality">
+                <Step title={t('Size and quality')}>
                   <div className="adj roomy">
                     {video && heights.length > 0 && dims && (
-                      <div className="fld"><span className="fld-row"><span>Resolution <b className="tnum">{dims[1]}p</b></span>
+                      <div className="fld"><span className="fld-row"><span>{t('Resolution')} <b className="tnum">{dims[1]}p</b></span>
                         <span className="fld-aside tnum">{dims[0]} × {dims[1]}</span></span>
-                        <Stops label="Resolution" stops={[...heights].reverse().concat(baseH)} value={s.height || baseH} text={(v) => `${v}p`} onChange={(v) => change({ height: v >= baseH ? 0 : v, level: s.level === 'keep' && v < baseH ? 'balanced' : s.level })} />
+                        <Stops label={t('Resolution')} stops={[...heights].reverse().concat(baseH)} value={s.height || baseH} text={(v) => `${v}p`} onChange={(v) => change({ height: v >= baseH ? 0 : v, level: s.level === 'keep' && v < baseH ? 'balanced' : s.level })} />
                       </div>
                     )}
-                    <Row label="Quality">
-                      <Segmented compact label="Quality" options={[
-                        { value: 'small' as Level, label: 'Small' }, { value: 'balanced' as Level, label: 'Balanced' }, { value: 'high' as Level, label: 'High' },
-                        ...((video && !s.height && !edited) || s.target === 'm4a' ? [{ value: 'keep' as Level, label: 'Keep', title: 'Copies it as it is when it can: fast, nothing lost' }] : []),
+                    <Row label={t('Quality')}>
+                      <Segmented compact label={t('Quality')} options={[
+                        { value: 'small' as Level, label: t('Small') }, { value: 'balanced' as Level, label: t('Balanced') }, { value: 'high' as Level, label: t('High') },
+                        ...((video && !s.height && !edited) || s.target === 'm4a' ? [{ value: 'keep' as Level, label: t('Keep'), title: t('Copies it as it is when it can: fast, nothing lost') }] : []),
                       ]} value={s.level} onChange={(v) => change({ level: v })} />
                     </Row>
                     {video && info.audio && (
-                      <Row label="Sound">
-                        <Segmented compact label="Sound" options={[{ value: 'on', label: 'Keep' }, { value: 'off', label: 'Remove' }]} value={s.mute ? 'off' : 'on'} onChange={(v) => change({ mute: v === 'off' })} />
+                      <Row label={t('Sound')}>
+                        <Segmented compact label={t('Sound')} options={[{ value: 'on', label: t('Keep') }, { value: 'off', label: t('Remove') }]} value={s.mute ? 'off' : 'on'} onChange={(v) => change({ mute: v === 'off' })} />
                       </Row>
                     )}
                   </div>
                 </Step>
               )}
 
-              <Step title="Format">
+              <Step title={t('Format')}>
                 <MediaFormat value={s.target} hasPicture={!!info.video} gifOk={gifOk} audioCodec={info.audio?.codec} onPick={pickFormat} />
               </Step>
             </>

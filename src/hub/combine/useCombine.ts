@@ -12,6 +12,7 @@ import { runPicturesGif } from '../../tools/image-gif/runner.ts'
 import { mergeParts, type PageFit, type Part } from '../../tools/pdf/ops.ts'
 import { pictureForPdf } from '../../tools/pdf/pictures.ts'
 import { useJobs } from '../useJobs.ts'
+import { t } from '../../i18n/index.ts'
 
 export interface CombineItem { id: string; file: File; alpha: boolean; edit?: Edit }
 export interface CombinedOut { kind: Combine; /** what the settings and pictures were when this was made */ key: string; blob: Blob; name: string; count: number; /** GIF only */ url?: string; seconds?: number; width?: number; height?: number }
@@ -65,7 +66,7 @@ export function useCombine({ kind, items, pool }: { kind: Combine | null; items:
     const mine = ++token.current
     const stale = () => token.current !== mine
     setPdfStatus('working'); setPdfError('')
-    const t = window.setTimeout(async () => {
+    const timer = window.setTimeout(async () => {
       try {
         const list = itemsRef.current
         const parts: Part[] = []
@@ -77,9 +78,9 @@ export function useCombine({ kind, items, pool }: { kind: Combine | null; items:
         if (stale()) return
         setPdf({ kind: 'pdf', key, blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }), name: name('pdf'), count: list.length })
         setPdfStatus('idle')
-      } catch (e) { if (!stale()) { setPdfError((e as Error).message || 'Something went wrong. Try again.'); setPdfStatus('error') } }
+      } catch (e) { if (!stale()) { setPdfError((e as Error).message || t('Something went wrong. Try again.')); setPdfStatus('error') } }
     }, DELAY)
-    return () => { window.clearTimeout(t); token.current++ }
+    return () => { window.clearTimeout(timer); token.current++ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, key])
 

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { Segmented } from '../ui/index.ts'
 import type { Background } from '../tools/ai/settings.ts'
 import { Step } from './Panel.tsx'
+import { t } from '../i18n/index.ts'
 
 export function AiStep({ value, onChange, note, fill }: {
   value: Background; onChange: (b: Background) => void
@@ -13,10 +14,10 @@ export function AiStep({ value, onChange, note, fill }: {
   fill?: ReactNode
 }) {
   return (
-    <Step title="Background" defaultOpen={value !== 'keep' || !!fill}>
+    <Step title={t('Background')} defaultOpen={value !== 'keep' || !!fill}>
       <div className="adj roomy">
-        <Segmented label="Background" options={[
-          { value: 'keep' as Background, label: 'Keep' }, { value: 'remove' as Background, label: 'Remove' }, { value: 'blur' as Background, label: 'Blur' },
+        <Segmented label={t('Background')} options={[
+          { value: 'keep' as Background, label: t('Keep') }, { value: 'remove' as Background, label: t('Remove') }, { value: 'blur' as Background, label: t('Blur') },
         ]} value={value} onChange={onChange} />
         {fill}
         {note && <p className="warn-note">{note}</p>}

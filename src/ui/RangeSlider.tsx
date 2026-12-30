@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useRef, useState } from 'react'
 import { moveBoth, moveEnd, type Limits, type Range } from './rangeMath.ts'
+import { t } from '../i18n/index.ts'
 
 const THUMB = 22
 
@@ -50,7 +51,7 @@ export function RangeSlider({ value, limits, step = 0.1, labels, text, onChange 
   }
   const handle = (which: 'start' | 'end') => (
     <span role="slider" tabIndex={0} className={`range-h${active === which ? ' on' : ''}`} style={{ left: left(value[which]) }}
-      aria-label={which === 'start' ? 'Where the GIF starts' : 'Where the GIF ends'} aria-valuemin={limits.min} aria-valuemax={limits.max} aria-valuenow={value[which]} aria-valuetext={text(value[which])}
+      aria-label={which === 'start' ? t('Where the GIF starts') : t('Where the GIF ends')} aria-valuemin={limits.min} aria-valuemax={limits.max} aria-valuenow={value[which]} aria-valuetext={text(value[which])}
       onPointerDown={begin(which)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onKeyDown={keys(which)} />
   )
   return (

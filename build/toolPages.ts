@@ -2,6 +2,8 @@
 // JSON-LD for search engines and link previews), plus sitemap.xml and the Cloudflare Pages _headers file.
 import type { Plugin } from 'vite'
 import { liveTools, type ToolDef } from '../src/tools/registry.ts'
+import { DRAFT, HOME_META } from '../src/i18n/meta.ts'
+import { LOCALES, localeInfo, type LocaleCode } from '../src/i18n/locales.ts'
 
 const SITE = (process.env.SITE_URL ?? 'https://hereyougo.pages.dev').replace(/\/$/, '')
 
@@ -28,13 +30,14 @@ export const ISOLATION = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-O
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
 /** Everything a link preview, a search result and a crawler read from the head of one page. `<title>` and the description are set where the page is made. */
-function head(p: { url: string; title: string; description: string; image: string; alt: string; ld: object }): string {
+function head(p: { url: string; title: string; description: string; image: string; alt: string; ld: object; locale?: string; alternates?: string[] }): string {
   const img = `${SITE}${p.image}`
   return [
     `<link rel="canonical" href="${p.url}" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="HereYouGo" />`,
-    `<meta property="og:locale" content="en_US" />`,
+    `<meta property="og:locale" content="${p.locale ?? 'en_US'}" />`,
+    ...(p.alternates ?? []),
     `<meta property="og:url" content="${p.url}" />`,
     `<meta property="og:title" content="${esc(p.title)}" />`,
     `<meta property="og:description" content="${esc(p.description)}" />`,
@@ -72,13 +75,25 @@ export function seoHead(t: ToolDef): string {
   return head({ url, title: t.title, description: t.description, image, alt: `${t.h1}: free and private. HereYouGo runs on your device and uploads nothing.`, ld: app(t.title, url, t.description, `${SITE}${image}`) })
 }
 
-/** The home page: the same, for the whole site. */
-export function homeHead(title: string, description: string): string {
-  const url = `${SITE}/`
+/** Languages that have a published home page. */
+const published = (): LocaleCode[] => LOCALES.map((l) => l.code).filter((c) => c === 'en' || !DRAFT.includes(c))
+const homeUrl = (code: LocaleCode) => `${SITE}${code === 'en' ? '/' : `/${code}/`}`
+
+/** The links that tell search engines the home page exists in every language (each page lists all of them, itself included). */
+function hreflangs(): string[] {
+  return [
+    ...published().map((c) => `<link rel="alternate" hreflang="${localeInfo(c).tag}" href="${homeUrl(c)}" />`),
+    `<link rel="alternate" hreflang="x-default" href="${homeUrl('en')}" />`,
+  ]
+}
+
+/** The home page in one language. English is /, every other language is /<code>/. */
+export function homeHead(code: LocaleCode = 'en', title = HOME_META[code].title, description = HOME_META[code].description): string {
+  const url = homeUrl(code)
+  const alt = code === 'en' ? "That HEIC your email won't take? Here you go. HereYouGo converts photos, PDFs, video and more on your device, with no uploads." : HOME_META[code].alt
   return head({
-    url, title, description, image: '/og/home.png',
-    alt: "That HEIC your email won't take? Here you go. HereYouGo converts photos, PDFs, video and more on your device, with no uploads.",
-    ld: { ...app('HereYouGo', url, description, `${SITE}/og/home.png`), alternateName: 'Here You Go' },
+    url, title, description, image: '/og/home.png', alt, locale: localeInfo(code).og, alternates: hreflangs(),
+    ld: { ...app('HereYouGo', url, description, `${SITE}/og/home.png`), alternateName: 'Here You Go', inLanguage: localeInfo(code).tag },
   })
 }
 
@@ -93,7 +108,21 @@ export function toolPages(): Plugin {
       // the home page gets the same care as every tool page
       const title = src.match(/<title>(.*?)<\/title>/)?.[1] ?? 'HereYouGo'
       const desc = src.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? ''
-      index.source = src.replace('<!--seo-->', homeHead(title.replace(/&amp;/g, '&'), desc.replace(/&quot;/g, '"')))
+      index.source = src.replace('<!--seo-->', homeHead('en', title.replace(/&amp;/g, '&'), desc.replace(/&quot;/g, '"')))
+      // one home page per language: its own title, description, canonical, hreflang alternates and <html lang>
+      for (const l of LOCALES) {
+        if (l.code === 'en') continue
+        const m = HOME_META[l.code]
+        // a draft language still works (the picker goes there) but is kept out of search: noindex, no hreflang, not in the sitemap
+        const draft = DRAFT.includes(l.code)
+        const html = src
+          .replace(/<meta name="robots" content="[^"]*" \/>/, (tag) => (draft ? '<meta name="robots" content="noindex, nofollow" />' : tag))
+          .replace('<html lang="en">', `<html lang="${l.tag}">`)
+          .replace(/<title>.*?<\/title>/, `<title>${esc(m.title)}</title>`)
+          .replace(/(<meta name="description" content=")[^"]*(")/, `$1${esc(m.description)}$2`)
+          .replace('<!--seo-->', draft ? '' : homeHead(l.code))
+        this.emitFile({ type: 'asset', fileName: `${l.code}/index.html`, source: html })
+      }
       for (const t of liveTools()) {
         const html = src
           .replace(/<title>.*?<\/title>/, `<title>${esc(t.title)}</title>`)
@@ -105,7 +134,7 @@ export function toolPages(): Plugin {
         type: 'asset',
         fileName: 'sitemap.xml',
         source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[
-          `${SITE}/`,
+          ...published().map(homeUrl),
           ...liveTools().map((t) => `${SITE}/${t.slug}/`),
         ].map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}\n</urlset>\n`,
       })

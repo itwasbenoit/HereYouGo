@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { rememberHandle } from './handles.ts'
 import { acceptAttr, pickerTypes } from '../tools/image-convert/formats.ts'
+import { t } from '../i18n/index.ts'
 
 type Picker = (o: { multiple: boolean; types: ReturnType<typeof pickerTypes> }) => Promise<FileSystemFileHandle[]>
 const nativePicker = () => (window as unknown as { showOpenFilePicker?: Picker }).showOpenFilePicker
@@ -31,7 +32,7 @@ export function DropArea({ big = false, home, chips, title, sub, onFiles, headin
   return (
     <div className={`drop${big ? ' big' : ''}${home ? ' home' : ''}`}>
       <label className="drop-hit">
-        <span className="sr-only">Choose files from your device</span>
+        <span className="sr-only">{t('Choose files from your device')}</span>
         <input ref={input} type="file" multiple accept={acceptAttr()}
           onClick={(e) => { if (nativePicker()) { e.preventDefault(); void chooseFiles(null, onFiles) } }}
           onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = '' }} />
@@ -41,7 +42,7 @@ export function DropArea({ big = false, home, chips, title, sub, onFiles, headin
         <Title className="drop-title">{title}</Title>
         <p className="drop-sub">{sub}</p>
       </div>
-      <span className="btn-ink" aria-hidden="true">Choose files</span>
+      <span className="btn-ink" aria-hidden="true">{t('Choose files')}</span>
       {(big || chips) && <div className="fmts" aria-hidden="true">{LIVE.map((f) => <span key={f}>{f}</span>)}</div>}
     </div>
   )
@@ -54,8 +55,8 @@ export function DragOverlay({ count }: { count: number }) {
       <div className="drop big over">
         <div className="dropic"><TrayIcon size={46} /></div>
         <div className="drop-text">
-          <div className="drop-title">{count > 1 ? `Drop ${count} files` : 'Drop your file'}</div>
-          <p className="drop-sub">Let go anywhere. Your files stay on your device.</p>
+          <div className="drop-title">{count > 1 ? t('Drop {n} files', { n: count }) : t('Drop your file')}</div>
+          <p className="drop-sub">{t('Let go anywhere. Your files stay on your device.')}</p>
         </div>
       </div>
     </div>

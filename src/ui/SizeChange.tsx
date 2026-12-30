@@ -1,4 +1,5 @@
 import { formatBytes } from '../lib/files.ts'
+import { t } from '../i18n/index.ts'
 
 /** How much smaller (or larger) the new file is, as a small badge. */
 export function Delta({ before, after }: { before: number; after: number }) {
@@ -7,7 +8,7 @@ export function Delta({ before, after }: { before: number; after: number }) {
   return (
     <span className={`delta ${grew ? 'up' : 'down'}`}>
       <span aria-hidden="true">{grew ? '▲' : '▼'}</span> {pct}%
-      <span className="sr-only"> {grew ? 'larger' : 'smaller'} than the original</span>
+      <span className="sr-only"> {grew ? t('larger than the original') : t('smaller than the original')}</span>
     </span>
   )
 }
@@ -18,7 +19,7 @@ export function SizeChange({ before, after, showDelta = true }: { before: number
   return (
     <span className="size tnum">
       <span className="was">{formatBytes(before)}</span><span className="arrow" aria-hidden="true">→</span><b>{formatBytes(after)}</b>
-      <span className="sr-only"> (was {formatBytes(before)})</span>
+      <span className="sr-only"> {t('(was {size})', { size: formatBytes(before) })}</span>
       {showDelta && <Delta before={before} after={after} />}
     </span>
   )

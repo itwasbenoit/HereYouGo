@@ -2,6 +2,7 @@
 // good size, into a PNG. Everything after that (crop, resize, JPG/WebP, PDF) works on that picture like any other.
 // Pure helpers first (tested without a DOM), then the one function that needs the browser.
 import { svgStart } from './formats.ts'
+import { t } from '../../i18n/index.ts'
 
 const UNIT: Record<string, number> = { '': 1, px: 1, pt: 4 / 3, pc: 16, mm: 96 / 25.4, cm: 96 / 2.54, in: 96 }
 
@@ -63,7 +64,7 @@ export interface Rasterized { png: Blob; width: number; height: number }
 
 /** Draw an SVG file to a transparent PNG. Browser only: the picture is loaded through <img>, which runs no scripts and fetches nothing. */
 export async function rasterizeSvg(file: Blob): Promise<Rasterized> {
-  if (file.size > 30_000_000) throw new SvgError('This SVG is too big to open.')
+  if (file.size > 30_000_000) throw new SvgError(t('This SVG is too big to open.'))
   const text = await file.text()
   const nat = naturalSize(text) ?? { w: 512, h: 512 }
   const [w, h] = workingSize(nat.w, nat.h)
@@ -71,7 +72,7 @@ export async function rasterizeSvg(file: Blob): Promise<Rasterized> {
   try {
     const img = new Image()
     img.src = url
-    try { await img.decode() } catch { throw new SvgError('This SVG could not be read.') }
+    try { await img.decode() } catch { throw new SvgError(t('This SVG could not be read.')) }
     const canvas = new OffscreenCanvas(w, h)
     canvas.getContext('2d')!.drawImage(img, 0, 0, w, h)
     return { png: await canvas.convertToBlob({ type: 'image/png' }), width: w, height: h }

@@ -9,12 +9,13 @@ import { drawPage, openPdf, type PdfInfo } from '../tools/pdf/render.ts'
 import { Segmented } from '../ui/index.ts'
 import { Stat, Stats, StageFrame } from '../ui/Stage.tsx'
 import { BenchCrumb } from './BenchCrumb.tsx'
-import { DownloadBar } from './DownloadBar.tsx'
+import { DownloadBar, dl } from './DownloadBar.tsx'
 import { Line, Stops } from './Fields.tsx'
 import { FileBar } from './FileBar.tsx'
 import { Panel, Step } from './Panel.tsx'
 import type { StageItem } from './Stage.tsx'
 import { PageThumb } from './PdfPages.tsx'
+import { t } from '../i18n/index.ts'
 
 export interface TextSource { id: string; file: File; meta: FileMeta }
 type Mode = 'md' | 'txt'
@@ -45,8 +46,8 @@ export function TextBench({ sources, initial, skipped, onAdd, onRemove }: { sour
     for (const s of sources) {
       if (reading.current.has(s.id)) continue
       reading.current.add(s.id)
-      if (s.file.size > LIMIT) { setTexts((t) => ({ ...t, [s.id]: new Error('This file is too big to lay out here. Try splitting it into smaller files.') })); continue }
-      s.file.arrayBuffer().then((b) => setTexts((t) => ({ ...t, [s.id]: decodeText(new Uint8Array(b)) })), () => setTexts((t) => ({ ...t, [s.id]: new Error('This file could not be read.') })))
+      if (s.file.size > LIMIT) { setTexts((x) => ({ ...x, [s.id]: new Error(t('This file is too big to lay out here. Try splitting it into smaller files.')) })); continue }
+      s.file.arrayBuffer().then((b) => setTexts((x) => ({ ...x, [s.id]: decodeText(new Uint8Array(b)) })), () => setTexts((x) => ({ ...x, [s.id]: new Error(t('This file could not be read.')) })))
     }
   }, [sources])
 
@@ -66,7 +67,7 @@ export function TextBench({ sources, initial, skipped, onAdd, onRemove }: { sour
     if (!ready || problem) { setBuilt(null); return }
     const mine = ++run.current
     setBusy(true); setError('')
-    const t = window.setTimeout(async () => {
+    const timer = window.setTimeout(async () => {
       try {
         const { buildPdf } = await import('../tools/text-pdf/build.ts')
         const r = await buildPdf(docsOf(shown), settings)
@@ -82,9 +83,9 @@ export function TextBench({ sources, initial, skipped, onAdd, onRemove }: { sour
           }
         }
         if (mine === run.current) { setBuilt({ info, bytes: r.bytes.length, pages: r.pages, images: r.images, missing: r.missing }); setBusy(false) }
-      } catch (e) { if (mine === run.current) { setError(e instanceof Error && e.message ? 'We could not make this PDF. ' + e.message : 'We could not make this PDF.'); setBusy(false) } }
+      } catch (e) { if (mine === run.current) { setError(e instanceof Error && e.message ? t('We could not make this PDF.') + ' ' + e.message : t('We could not make this PDF.')); setBusy(false) } }
     }, 200)
-    return () => window.clearTimeout(t)
+    return () => window.clearTimeout(timer)
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- saving ---------------------------------------------------------------------------------------------------------
@@ -102,23 +103,23 @@ export function TextBench({ sources, initial, skipped, onAdd, onRemove }: { sour
         for (const s of sources) { const d = docsOf([s]); if (!d.length) continue; const r = await buildPdf(d, settings); files.push({ name: outName(s), blob: new Blob([r.bytes as BlobPart], { type: 'application/pdf' }) }) }
         await saveMany(files, 'hereyougo-pdfs.zip')
       }
-    } catch { setError('We could not make the PDF.') }
+    } catch { setError(t('We could not make the PDF.')) }
     setSaving(false)
   }
 
   const cur = built // the last PDF stays on screen, a little faded, while the next one is made
   const pw = cur?.pages === 1 ? 440 : !cur || cur.pages <= 6 ? 330 : cur.pages <= 12 ? 230 : 160
-  const kindName = (s: TextSource) => (modeOf(s) === 'md' ? 'Markdown' : 'Text')
+  const kindName = (s: TextSource) => (modeOf(s) === 'md' ? 'Markdown' : t('Text'))
   const empty = ready && !problem && shown.every((s) => { const t = texts[s.id]; return typeof t === 'string' && !t.trim() })
   const notes: string[] = []
-  if (cur?.missing.length) notes.push(`These characters have no font here and are left out: ${cur.missing.slice(0, 8).join(' ')}${cur.missing.length > 8 ? ' …' : ''}`)
-  if (cur?.images) notes.push(`${cur.images === 1 ? 'A picture' : `${cur.images} pictures`} in the Markdown ${cur.images === 1 ? 'is' : 'are'} not included.`)
+  if (cur?.missing.length) notes.push(t('These characters have no font here and are left out: {chars}', { chars: cur.missing.slice(0, 8).join(' ') + (cur.missing.length > 8 ? ' …' : '') }))
+  if (cur?.images) notes.push(t('{n, plural, one {A picture in the Markdown is not included.} other {# pictures in the Markdown are not included.}}', { n: cur.images }))
 
   const stats = (
     <Stats id={sel?.id}>
-      {sel && <Stat label="Type"><b>{kindName(sel)} → PDF</b></Stat>}
-      {cur && <Stat label="Pages"><b>{cur.pages}</b><small>{cur.pages === 1 ? 'page' : 'pages'}</small></Stat>}
-      {cur && <Stat label="File size"><b>{formatBytes(cur.bytes)}</b></Stat>}
+      {sel && <Stat label={t('Type')}><b>{t('{kind} → PDF', { kind: kindName(sel) })}</b></Stat>}
+      {cur && <Stat label={t('Pages')}><b>{cur.pages}</b><small>{cur.pages === 1 ? 'page' : 'pages'}</small></Stat>}
+      {cur && <Stat label={t('File size')}><b>{formatBytes(cur.bytes)}</b></Stat>}
     </Stats>
   )
   const items = sources.map((s): StageItem => ({ id: s.id, name: s.file.name, size: s.file.size, meta: s.meta, status: 'idle', preview: thumbs[s.id] ? ({ url: thumbs[s.id] } as StageItem['preview']) : undefined }))
@@ -128,12 +129,12 @@ export function TextBench({ sources, initial, skipped, onAdd, onRemove }: { sour
       <BenchCrumb skipped={skipped} />
       <div className="bench-grid">
         <div className="stage-col">
-          <StageFrame label="Your PDF" top={
-            <FileBar items={items} selected={join ? '' : sel?.id ?? ''} title={join ? `${sources.length} files in one PDF` : sel?.file.name ?? ''} stats={stats}
+          <StageFrame label={t('Your PDF')} top={
+            <FileBar items={items} selected={join ? '' : sel?.id ?? ''} title={join ? t('{n} files in one PDF', { n: sources.length }) : sel?.file.name ?? ''} stats={stats}
               onSelect={(id) => setSelId(id)} onRemove={onRemove} onAdd={onAdd} />
           }>
             {problem ? <p className="warn-note" role="alert">{problem.message}</p>
-              : empty ? <p className="warn-note">This file is empty, so the PDF would have no pages.</p>
+              : empty ? <p className="warn-note">{t('This file is empty, so the PDF would have no pages.')}</p>
               : error ? <p className="warn-note" role="alert">{error}</p>
               : cur ? (
                 <div className={`text-pages${busy ? ' busy' : ''}`} aria-busy={busy}>
@@ -143,25 +144,25 @@ export function TextBench({ sources, initial, skipped, onAdd, onRemove }: { sour
                     ))}
                   </ol>
                 </div>
-              ) : <p className="loading"><span className="spin" aria-hidden="true" /> Laying out your pages…</p>}
+              ) : <p className="loading"><span className="spin" aria-hidden="true" /> {t('Laying out your pages…')}</p>}
           </StageFrame>
           <DownloadBar
-            summary={saving ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Making your PDF…</span> : cur ? `${cur.pages} ${cur.pages === 1 ? 'page' : 'pages'} · ${formatBytes(cur.bytes)}` : ''}
-            label={sources.length > 1 && !join ? `Download ${sources.length} PDFs` : 'Download PDF'} disabled={saving || !ready || !!problem || empty || !sources.length} onClick={() => void save()}
+            summary={saving ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{t('Making your PDF…')}</span> : cur ? `${t('{n, plural, one {# page} other {# pages}}', { n: cur.pages })} · ${formatBytes(cur.bytes)}` : ''}
+            label={sources.length > 1 && !join ? dl('Download {n} PDFs', { n: sources.length }) : dl('Download PDF')} disabled={saving || !ready || !!problem || empty || !sources.length} onClick={() => void save()}
             note={notes.length ? <>{notes.map((n) => <p key={n} className="warn-note">{n}</p>)}</> : undefined}
           />
         </div>
         <Panel>
-          <Step title="Adjust">
+          <Step title={t('Adjust')}>
             <div className="adj">
-              <Line label="Read as"><Segmented small label="Read as" options={[{ value: 'md' as Mode, label: 'Markdown' }, { value: 'txt' as Mode, label: 'Plain text' }]} value={mode === 'auto' ? modeOf(sel) : mode} onChange={setMode} /></Line>
-              <Line label="Font"><Segmented small label="Font" options={[{ value: 'sans' as Family, label: 'Sans' }, { value: 'serif' as Family, label: 'Serif' }, { value: 'mono' as Family, label: 'Mono' }]} value={family} onChange={setFamily} /></Line>
-              <div className="fld"><span className="fld-row"><span>Size <b className="tnum">{size} pt</b></span></span>
-                <Stops label="Text size" stops={SIZES} value={size} text={(v) => String(v)} onChange={setSize} /></div>
-              <Line label="Page"><Segmented small label="Page" options={[{ value: 'a4' as const, label: 'A4' }, { value: 'letter' as const, label: 'Letter' }]} value={page} onChange={setPage} /></Line>
-              <Line label="Margins"><Segmented small label="Margins" options={[{ value: 'narrow' as Margin, label: 'Narrow' }, { value: 'normal' as Margin, label: 'Normal' }, { value: 'wide' as Margin, label: 'Wide' }]} value={margin} onChange={setMargin} /></Line>
-              <Line label="Numbers"><Segmented small label="Page numbers" options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} value={numbers ? 'on' : 'off'} onChange={(v) => setNumbers(v === 'on')} /></Line>
-              {sources.length > 1 && <Line label="Files"><Segmented small label="Files" options={[{ value: 'each', label: 'Each its own' }, { value: 'one', label: 'One PDF' }]} value={join ? 'one' : 'each'} onChange={(v) => setJoin(v === 'one')} /></Line>}
+              <Line label={t('Read as')}><Segmented small label={t('Read as')} options={[{ value: 'md' as Mode, label: 'Markdown' }, { value: 'txt' as Mode, label: t('Plain text') }]} value={mode === 'auto' ? modeOf(sel) : mode} onChange={setMode} /></Line>
+              <Line label={t('Font')}><Segmented small label={t('Font')} options={[{ value: 'sans' as Family, label: t('Sans') }, { value: 'serif' as Family, label: t('Serif') }, { value: 'mono' as Family, label: t('Mono') }]} value={family} onChange={setFamily} /></Line>
+              <div className="fld"><span className="fld-row"><span>{t('Size')} <b className="tnum">{t('{n} pt', { n: size })}</b></span></span>
+                <Stops label={t('Text size')} stops={SIZES} value={size} text={(v) => String(v)} onChange={setSize} /></div>
+              <Line label={t('Page')}><Segmented small label={t('Page')} options={[{ value: 'a4' as const, label: 'A4' }, { value: 'letter' as const, label: 'Letter' }]} value={page} onChange={setPage} /></Line>
+              <Line label={t('Margins')}><Segmented small label={t('Margins')} options={[{ value: 'narrow' as Margin, label: t('Narrow') }, { value: 'normal' as Margin, label: t('Normal') }, { value: 'wide' as Margin, label: t('Wide') }]} value={margin} onChange={setMargin} /></Line>
+              <Line label={t('Numbers')}><Segmented small label={t('Page numbers')} options={[{ value: 'off', label: t('Off') }, { value: 'on', label: t('On') }]} value={numbers ? 'on' : 'off'} onChange={(v) => setNumbers(v === 'on')} /></Line>
+              {sources.length > 1 && <Line label={t('Files')}><Segmented small label={t('Files')} options={[{ value: 'each', label: t('Each its own') }, { value: 'one', label: t('One PDF') }]} value={join ? 'one' : 'each'} onChange={(v) => setJoin(v === 'one')} /></Line>}
             </div>
           </Step>
         </Panel>

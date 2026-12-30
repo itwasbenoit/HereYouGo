@@ -4,14 +4,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { addTurn, isEdited, turnCrop, turnedSize, type Crop, type Edit, type Turn } from '../tools/image-convert/edit.ts'
 import { fitRatio, handleOffset, moveBox, resizeBox, scaleBox, type Box, type Handle } from './cropMath.ts'
 import { Segmented } from '../ui/index.ts'
+import { t, num } from '../i18n/index.ts'
 
 type Preset = 'free' | 'original' | '1:1' | '4:3' | '3:2' | '16:9'
 const PRESETS: { value: Preset; label: string; r?: number }[] = [
-  { value: 'free', label: 'Free' }, { value: 'original', label: 'Original' }, { value: '1:1', label: '1:1', r: 1 },
+  { value: 'free', label: t('Free') }, { value: 'original', label: t('Original') }, { value: '1:1', label: '1:1', r: 1 },
   { value: '4:3', label: '4:3', r: 4 / 3 }, { value: '3:2', label: '3:2', r: 3 / 2 }, { value: '16:9', label: '16:9', r: 16 / 9 },
 ]
 const HANDLES: Exclude<Handle, 'move'>[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
-const px = (n: number) => Math.round(n).toLocaleString('en-US')
+const px = (n: number) => num(Math.round(n))
 
 const toBox = (c: Crop | undefined, W: number, H: number): Box => (c ? { x: c.x * W, y: c.y * H, w: c.w * W, h: c.h * H } : { x: 0, y: 0, w: W, h: H })
 const toCrop = (b: Box, W: number, H: number): Crop => ({ x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H })
@@ -54,8 +55,8 @@ export function Cropper({ src, media, width, height, edit, busy, busyText, onCha
     const value = isEdited(next) ? next : undefined
     const key = JSON.stringify(value ?? null)
     if (key === sent.current) return
-    const t = window.setTimeout(() => { sent.current = key; onChangeRef.current(value) }, 350)
-    return () => window.clearTimeout(t)
+    const timer = window.setTimeout(() => { sent.current = key; onChangeRef.current(value) }, 350)
+    return () => window.clearTimeout(timer)
   }, [turn, crop, active])
 
   const point = (e: { clientX: number; clientY: number }): [number, number] => {
@@ -113,7 +114,7 @@ export function Cropper({ src, media, width, height, edit, busy, busyText, onCha
       <div className="crop-wrap">
         <div ref={stage} className="crop-stage" style={{ aspectRatio: String(A), width: `min(100%, calc(min(48vh, 460px) * ${A}))` }}>
           {media ? media(imgStyle) : <img src={src} alt="" draggable={false} style={imgStyle} />}
-          {open && <div ref={boxEl} className={`crop-box${active ? ' on' : ''}`} tabIndex={0} role="group" aria-label={`Crop area, ${px(box.w)} by ${px(box.h)} pixels. Arrow keys move it, plus and minus resize it.`}
+          {open && <div ref={boxEl} className={`crop-box${active ? ' on' : ''}`} tabIndex={0} role="group" aria-label={t('Crop area, {w} by {h} pixels. Arrow keys move it, plus and minus resize it.', { w: px(box.w), h: px(box.h) })}
             style={{ left: pct(box.x, W), top: pct(box.y, H), width: pct(box.w, W), height: pct(box.h, H), touchAction: crop ? 'none' : 'pan-y' /* uncropped: a swipe over the picture scrolls the page, only the handles grab */ }}
             onPointerDown={begin('move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onKeyDown={keys}>
             <i className="g g1" /><i className="g g2" /><i className="g g3" /><i className="g g4" />
@@ -121,16 +122,16 @@ export function Cropper({ src, media, width, height, edit, busy, busyText, onCha
             <span className="crop-size tnum">{px(box.w)} × {px(box.h)}</span>
           </div>}
         </div>
-        {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />{busyText ?? 'Converting…'}</div>}
+        {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />{busyText ?? t('Converting…')}</div>}
       </div>
 
-      {!open ? <button type="button" className="btn-line crop-open" onClick={() => setOpen(true)}>Crop or turn</button> : <div className="crop-tools">
-        <Segmented compact label="Shape" options={PRESETS.map((p) => ({ value: p.value, label: p.label }))} value={preset} onChange={choose} />
-        <ToolGroup label="Turn and reset" tools={[
-          { label: 'Left', title: 'Turn left', icon: 'left', onClick: () => rotate(-90) },
-          { label: 'Right', title: 'Turn right', icon: 'right', onClick: () => rotate(90) },
-          { label: 'Flip', title: 'Landscape or portrait', icon: 'flip', disabled: !canSwap, onClick: swap },
-          { label: 'Reset', title: 'Undo all changes', icon: 'reset', disabled: !crop && turn === 0, onClick: reset },
+      {!open ? <button type="button" className="btn-line crop-open" onClick={() => setOpen(true)}>{t('Crop or turn')}</button> : <div className="crop-tools">
+        <Segmented compact label={t('Shape')} options={PRESETS.map((p) => ({ value: p.value, label: p.label }))} value={preset} onChange={choose} />
+        <ToolGroup label={t('Turn and reset')} tools={[
+          { label: t('Left'), title: t('Turn left'), icon: 'left', onClick: () => rotate(-90) },
+          { label: t('Right'), title: t('Turn right'), icon: 'right', onClick: () => rotate(90) },
+          { label: t('Flip'), title: t('Landscape or portrait'), icon: 'flip', disabled: !canSwap, onClick: swap },
+          { label: t('Reset'), title: t('Undo all changes'), icon: 'reset', disabled: !crop && turn === 0, onClick: reset },
         ]} />
       </div>}
     </div>

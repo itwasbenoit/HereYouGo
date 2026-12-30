@@ -5,7 +5,7 @@ import { loadPrefs, savePrefs } from '../lib/prefs.ts'
 import { formatName } from '../lib/kinds.ts'
 import { readMeta, type FileMeta } from '../lib/metadata.ts'
 import { groupId, planGroups, recommendFor, warningsFor, type Capabilities, type Combine, type Group } from '../lib/planner.ts'
-import type { ToolDef } from '../tools/registry.ts'
+import { toolBlurb, toolName, type ToolDef } from '../tools/registry.ts'
 import type { ConvertOptions } from '../tools/image-convert/convert.ts'
 import { DEFAULT_TRACE } from '../tools/image-svg/settings.ts'
 import { DEFAULT_OPTIMIZE, optimizeSvg } from '../tools/image-svg/optimize.ts'
@@ -14,7 +14,7 @@ import { OptimizeFields } from './OptimizeFields.tsx'
 import { acceptAttr, outputName, type OutputFormat } from '../tools/image-convert/formats.ts'
 import { ConvertPool } from '../tools/image-convert/runner.ts'
 import { probeCaps } from './caps.ts'
-import { DownloadBar } from './DownloadBar.tsx'
+import { DownloadBar, dl } from './DownloadBar.tsx'
 import { Panel, Step } from './Panel.tsx'
 import { GroupFormat } from './GroupFormat.tsx'
 import { FormatPicker, type Pick } from './FormatPicker.tsx'
@@ -42,6 +42,7 @@ import { AiStep } from './AiStep.tsx'
 import { Sort, sortChoices, type Focus } from './Sort.tsx'
 import { ColoursField, FillField, QUALITY_MARKS, Row, SizeField } from './Fields.tsx'
 import { Segmented, SizeChange, Slider } from '../ui/index.ts'
+import { t } from '../i18n/index.ts'
 
 const GifBench = lazy(() => import('./GifBench.tsx').then((m) => ({ default: m.GifBench })))
 const MediaBench = lazy(() => import('./MediaBench.tsx').then((m) => ({ default: m.MediaBench })))
@@ -51,7 +52,7 @@ const TextBench = lazy(() => import('./TextBench.tsx').then((m) => ({ default: m
 const ZipBench = lazy(() => import('./ZipBench.tsx').then((m) => ({ default: m.ZipBench })))
 const PdfPreview = lazy(() => import('./combine/PdfPreview.tsx'))
 
-const waiting = <main className="bench"><p className="loading"><span className="spin" aria-hidden="true" /> Getting ready…</p></main>
+const waiting = <main className="bench"><p className="loading"><span className="spin" aria-hidden="true" /> {t('Getting ready…')}</p></main>
 
 type Choice = OutputFormat | 'auto'
 interface Out { blob: Blob; url: string; name: string; w: number; h: number; decoder: 'native' | 'wasm'; same?: boolean }
@@ -122,7 +123,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
     const fresh = files.map((file) => ({ id: `f${++seq}`, file, want }))
     setFocus(null)
     setItems((xs) => [...xs, ...fresh])
-    setStatus(`${files.length} ${files.length === 1 ? 'file' : 'files'} added`)
+    setStatus(t('{n, plural, one {# file} other {# files}} added', { n: files.length }))
     for (const f of fresh) void readMeta(f.file).then((meta) => setItems((xs) => xs.map((x) => (x.id === f.id ? { ...x, meta, file: meta.raster ?? x.file, orig: meta.raster ? x.file : undefined } : x))))
     return fresh.map((f) => f.id)
   }, [])
@@ -199,10 +200,10 @@ export function Hub({ tool }: { tool?: ToolDef }) {
         if ((await h.requestPermission?.({ mode: 'read' })) === 'granted') { addFiles([await h.getFile()], r.to as Choice); return }
       } catch { /* the original moved or access was refused: ask for it instead */ }
       handleFailed.current.add(r.id)
-      setAgain(`We couldn't open ${r.name} from where it was. Choose it again to convert it the same way.`)
+      setAgain(t("We couldn't open {name} from where it was. Choose it again to convert it the same way.", { name: r.name }))
       return
     }
-    setAgain(`Choose ${r.name} again to convert it the same way.`)
+    setAgain(t('Choose {name} again to convert it the same way.', { name: r.name }))
     againInput.current?.click()
   }
 
@@ -232,7 +233,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
         const out: Out = { blob, url, name: outputName(artwork.name, 'svg'), w: meta.width ?? 0, h: meta.height ?? 0, decoder: 'native', same: r.after >= r.before }
         swap({ to: 'svg', status: 'done', out })
         void record(id, artwork, meta, 'svg', out)
-      }, (e: Error) => { if (runs.current.get(id) === token) setItems((xs) => xs.map((x) => (x.id === id ? { ...x, job: { to: 'svg', status: 'error', error: `This SVG could not be optimized (${e.message})` }, busy: undefined } : x))) })
+      }, (e: Error) => { if (runs.current.get(id) === token) setItems((xs) => xs.map((x) => (x.id === id ? { ...x, job: { to: 'svg', status: 'error', error: t('This SVG could not be optimized ({reason})', { reason: e.message }) }, busy: undefined } : x))) })
       return
     }
     // Same format in and out ("Smaller JPG", "Smaller PNG"): the file is squeezed again. A PNG is squeezed by using fewer colours.
@@ -249,7 +250,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
       if (aiKeyNow.current !== key) { ai.current.abort(); aiBusy.current.clear(); aiKeyNow.current = key } // the choice moved on: drop the old work
       let p = aiBusy.current.get(id)
       if (!p) {
-        say('Getting ready…')
+        say(t('Getting ready…'))
         const mine = ai.current.make(file, meta.kind.format === 'heic', job, pool.current, say)
         p = mine
         aiBusy.current.set(id, mine)
@@ -381,7 +382,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const clearAll = () => {
     ai.current.abort(); aiBusy.current.clear(); aiKeyNow.current = ''
     urls.current.forEach((u) => URL.revokeObjectURL(u)); urls.current.clear(); runs.current.clear()
-    setItems([]); setFocus(null); setBackTo(null); setChosen({}); setSelected(null); setCombineKind(tool?.combine ?? null); setGifMode(false); setMediaMode(null); setStatus('Cleared')
+    setItems([]); setFocus(null); setBackTo(null); setChosen({}); setSelected(null); setCombineKind(tool?.combine ?? null); setGifMode(false); setMediaMode(null); setStatus(t('Cleared'))
   }
   /** Keep a turn or crop for one file and convert it again with it. */
   const setEdit = (id: string, edit: Edit | undefined) => {
@@ -433,7 +434,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const kindCount = +!!kinds.photos.length + +!!kinds.pdfs.length + +!!(kinds.media.video + kinds.media.audio) + +!!kinds.archives.length + +!!kinds.texts.length
   const waitingForKinds = !tool && !activeFocus && all.length > 1 && all.some((i) => !i.meta)
   const sorting = !tool && !activeFocus && all.length > 1 && !all.some((i) => !i.meta) && kindCount > 1
-  const title = tool && empty ? (tool.engine === 'video-gif' ? 'Drop your video here' : tool.engine === 'media' || tool.engine === 'archive' || tool.engine === 'text' ? `Drop your ${tool.noun ?? 'video'} here` : tool.engine === 'pdf' && !tool.from ? 'Drop your PDF here' : `Drop your ${tool.from?.length === 1 ? formatName(tool.from[0]) : 'image'} files here`) : 'Drop anything.'
+  const title = tool && empty ? (tool.engine === 'video-gif' ? t('Drop your video here') : tool.engine === 'media' || tool.engine === 'archive' || tool.engine === 'text' ? t('Drop your {noun} here', { noun: t(tool.noun ?? 'video') }) : tool.engine === 'pdf' && !tool.from ? t('Drop your PDF here') : t('Drop your {format} files here', { format: tool.from?.length === 1 ? formatName(tool.from[0]) : t('image') })) : t('Drop anything.')
   const fullDims = sel && orientedDims(sel)
   // Past "Original" the Size slider makes the picture bigger with AI, as far as this picture can go in a browser.
   const maxBig = aiSupported() && fullDims ? bestScale(fullDims[0], fullDims[1]) || 1 : 1
@@ -443,31 +444,31 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const cOut = combine.out, cWorking = combine.status === 'working'
   const orderEntries = imageItems.map((i) => { const d = orientedDims(i); return { id: i.id, name: i.file.name, thumb: i.preview?.url, dims: d && editedSize(d[0], d[1], i.edit) } })
   const combinedStage = activeCombine ? {
-    name: cOut?.name ?? (activeCombine === 'pdf' ? 'Your PDF' : 'Your GIF'),
+    name: cOut?.name ?? (activeCombine === 'pdf' ? t('Your PDF') : t('Your GIF')),
     node: !cOut ? null : activeCombine === 'pdf'
-      ? <Suspense fallback={<p className="loading"><span className="spin" aria-hidden="true" /> Opening your PDF…</p>}><PdfPreview blob={cOut.blob} /></Suspense>
-      : cOut.url ? <div className="canvas gif-result"><img src={cOut.url} alt="Your GIF" /></div> : null,
+      ? <Suspense fallback={<p className="loading"><span className="spin" aria-hidden="true" /> {t('Opening your PDF…')}</p>}><PdfPreview blob={cOut.blob} /></Suspense>
+      : cOut.url ? <div className="canvas gif-result"><img src={cOut.url} alt={t('Your GIF')} /></div> : null,
     stats: cOut ? <Stats id={cOut.key}>
-      {activeCombine === 'pdf' ? <Stat label="Pages"><b>{cOut.count}</b><small>{cOut.count === 1 ? 'page' : 'pages'}</small></Stat> : <Stat label="Dimensions"><b>{cOut.width} × {cOut.height}</b><small>{cOut.count} frames</small></Stat>}
-      <Stat label="File size"><SizeChange before={sourceBytes} after={cOut.blob.size} /></Stat></Stats> : undefined,
+      {activeCombine === 'pdf' ? <Stat label={t('Pages')}><b>{cOut.count}</b><small>{t('{n, plural, one {page} other {pages}}', { n: cOut.count })}</small></Stat> : <Stat label={t('Dimensions')}><b>{cOut.width} × {cOut.height}</b><small>{t('{n, plural, one {# frame} other {# frames}}', { n: cOut.count })}</small></Stat>}
+      <Stat label={t('File size')}><SizeChange before={sourceBytes} after={cOut.blob.size} /></Stat></Stats> : undefined,
   } : undefined
   const gifStale = activeCombine === 'gif' && (!cOut || !combine.fresh)
   const combinedBar = {
-    summary: cWorking ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{activeCombine === 'gif' ? `Making your GIF… ${Math.round(combine.progress * 100)}%` : 'Making your PDF…'}</span>
+    summary: cWorking ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{activeCombine === 'gif' ? t('Making your GIF… {pct}%', { pct: Math.round(combine.progress * 100) }) : t('Making your PDF…')}</span>
       : cOut && !gifStale ? <SizeChange before={sourceBytes} after={cOut.blob.size} /> : <SizeChange before={sourceBytes} />,
-    label: gifStale ? 'Make GIF' : `Download ${activeCombine === 'gif' ? 'GIF' : 'PDF'}`,
+    label: gifStale ? t('Make GIF') : activeCombine === 'gif' ? dl('Download GIF') : dl('Download PDF'),
     disabled: gifStale ? cWorking : !cOut || cWorking,
     onClick: () => (gifStale ? void combine.make() : cOut && download(cOut.blob, cOut.name)),
-    secondary: cWorking && activeCombine === 'gif' ? <button type="button" className="link solo" onClick={combine.cancel}>Cancel</button> : undefined,
+    secondary: cWorking && activeCombine === 'gif' ? <button type="button" className="link solo" onClick={combine.cancel}>{t('Cancel')}</button> : undefined,
     note: combine.error ? <p className="warn-note" role="alert">{combine.error}</p>
-      : activeCombine === 'gif' && cOut && !gifStale && cOut.blob.size > 15 * 1024 * 1024 ? <p className="warn-note">This GIF is large ({formatBytes(cOut.blob.size)}). Many sites and chat apps refuse files over 10 to 15 MB. Try fewer colours or a smaller width.</p> : undefined,
+      : activeCombine === 'gif' && cOut && !gifStale && cOut.blob.size > 15 * 1024 * 1024 ? <p className="warn-note">{t('This GIF is large ({size}). Many sites and chat apps refuse files over 10 to 15 MB. Try fewer colours or a smaller width.', { size: formatBytes(cOut.blob.size) })}</p> : undefined,
   }
   /** SVGs being made smaller as they are: nothing to resize */
   const svgOnly = jobTargets.size === 1 && jobTargets.has('svg') && items.length > 0 && items.every((i) => i.orig)
   const hasLossy = jobTargets.has('jpeg') || jobTargets.has('webp')
   // See-through areas (a removed background, a PNG with holes) need a colour when the picture is saved as a JPG.
   const fillField = jobTargets.has('jpeg') && (anyAlpha || smart.background === 'remove') ? (
-    <FillField label="Fill see-through areas" value={opts.background} onChange={(v) => { optsRef.current = { ...optsRef.current, background: v }; setOpts((o) => ({ ...o, background: v })); live() }} onCommit={settle} />
+    <FillField label={t('Fill see-through areas')} value={opts.background} onChange={(v) => { optsRef.current = { ...optsRef.current, background: v }; setOpts((o) => ({ ...o, background: v })); live() }} onCommit={settle} />
   ) : null
   const imageChosen = !!activeCombine || groups.some((g) => g.kind.family === 'image' && chosen[g.id])
 
@@ -494,19 +495,19 @@ export function Hub({ tool }: { tool?: ToolDef }) {
 
       <p className="sr-only" aria-live="polite">{status}</p>
       <input ref={againInput} className="sr-only" tabIndex={-1} type="file" accept={acceptAttr()} onChange={(e) => { addFiles([...(e.target.files ?? [])], wantRef.current); e.target.value = '' }} aria-hidden="true" />
-      {!empty && <h1 className="sr-only">{tool?.h1 ?? 'Your files'}</h1>}
+      {!empty && <h1 className="sr-only">{tool ? toolName(tool) : t('Your files')}</h1>}
 
       {activeFocus && !tool && !empty && !backTo && (
-        <nav className="crumb" aria-label="Breadcrumb"><button type="button" className="link solo" onClick={() => setFocus(null)}>← All {all.length} files</button></nav>
+        <nav className="crumb" aria-label={t('Breadcrumb')}><button type="button" className="link solo" onClick={() => setFocus(null)}>{t('← All {n} files', { n: all.length })}</button></nav>
       )}
 
       {backTo && !empty && items.some((i) => backTo.ids.includes(i.id)) && (
-        <nav className="crumb" aria-label="Breadcrumb"><button type="button" className="link solo" onClick={backToArchive}>← Back to {backTo.archive.file.name}</button></nav>
+        <nav className="crumb" aria-label={t('Breadcrumb')}><button type="button" className="link solo" onClick={backToArchive}>{t('← Back to {name}', { name: backTo.archive.file.name })}</button></nav>
       )}
       {empty ? (
         <main className="empty">
-          {tool && <div className="hero"><h1>{tool.h1}</h1><p>{tool.description}</p></div>}
-          {tool && <DropArea big title={title} sub="Your files never leave your device. Nothing is uploaded." onFiles={addFiles} />}
+          {tool && <div className="hero"><h1>{toolName(tool)}</h1><p>{toolBlurb(tool)}</p></div>}
+          {tool && <DropArea big title={title} sub={t('Your files never leave your device. Nothing is uploaded.')} onFiles={addFiles} />}
           <History recs={recent} onAgain={reconvert} onRemove={dropRecent} onClear={wipeRecent} note={again} />
           {!tool && <HowItWorks />}
           <ToolsList />
@@ -534,26 +535,26 @@ export function Hub({ tool }: { tool?: ToolDef }) {
               {activeCombine && <DownloadBar {...combinedBar} />}
               {!activeCombine && hasJobs && (
                 <DownloadBar
-                  summary={working ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{sel?.busy ?? 'Converting…'}</span>
-                    : done.length > 1 ? <span className="dl-sum-t">{done.length} files · <SizeChange before={before} after={after} /></span>
+                  summary={working ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{sel?.busy ?? t('Converting…')}</span>
+                    : done.length > 1 ? <span className="dl-sum-t">{t('{n} files', { n: done.length })} · <SizeChange before={before} after={after} /></span>
                     : done[0]?.job?.out ? <SizeChange before={done[0].file.size} after={done[0].job.out.blob.size} /> : ''}
-                  label={done.length > 1 ? `Download all ${done.length}${canShareFiles() ? '' : ' (.zip)'}` : `Download ${done[0] ? TO_NAME[done[0].job!.to] : ''}`.trim()}
+                  label={done.length > 1 ? (canShareFiles() ? dl('Download all {n}', { n: done.length }) : dl('Download all {n} (.zip)', { n: done.length })) : dl('Download {format}', { format: done[0] ? TO_NAME[done[0].job!.to] : '' }).trim()}
                   disabled={!!working || !done.length}
                   onClick={() => (done.length > 1 ? void downloadAll() : done[0]?.job?.out && download(done[0].job.out.blob, done[0].job.out.name))}
-                  secondary={done.length > 1 && selOut && !working ? <button type="button" className="link solo" onClick={() => download(selOut.blob, selOut.name)}>Just {selOut.name}</button> : undefined}
+                  secondary={done.length > 1 && selOut && !working ? <button type="button" className="link solo" onClick={() => download(selOut.blob, selOut.name)}>{t('Just {name}', { name: selOut.name })}</button> : undefined}
                 />
               )}
             </div>
 
             <Panel>
               {groups.filter((g) => g.kind.family !== 'image').map((g) => (
-                <Step key={g.id} title={groups.length > 1 ? g.label : 'Convert to'}>
+                <Step key={g.id} title={groups.length > 1 ? g.label : t('Convert to')}>
                   <GroupFormat group={g} gifOk={!!caps?.videoDecode} onGif={() => setGifMode(true)} onMedia={setMediaMode} />
                 </Step>
               ))}
 
               {groups.filter((g) => g.kind.family === 'image' && (chosen[g.id] || activeCombine)).map((g) => (
-                <Step key={g.id} title="Format"><FormatPicker group={g} value={activeCombine ? { combine: activeCombine } : { to: chosen[g.id] }} onPick={(p) => pickFormat(g, p)} /></Step>
+                <Step key={g.id} title={t('Format')}><FormatPicker group={g} value={activeCombine ? { combine: activeCombine } : { to: chosen[g.id] }} onPick={(p) => pickFormat(g, p)} /></Step>
               ))}
 
               {activeCombine && <CombinePanel kind={activeCombine} c={combine} entries={orderEntries} onMove={reorder} onRemove={remove} />}
@@ -561,12 +562,12 @@ export function Hub({ tool }: { tool?: ToolDef }) {
               {!activeCombine && imageChosen && aiSupported() && <AiStep value={smart.background} onChange={setSmartEdit} note={sel?.src?.note} fill={fillField} />}
 
               {!activeCombine && imageChosen && (jobTargets.size > 0) && (
-                <Step title="Adjust">
+                <Step title={t('Adjust')}>
                   {warns.map((w) => <p key={w} className="warn-note">{w}</p>)}
                   <div className="adj">
                     {hasLossy ? (
-                      <div className="fld"><span className="fld-row"><span>Quality <b className="tnum">{Math.round(opts.quality * 100)}%</b></span></span>
-                        <Slider value={opts.quality} min={0.1} max={1} step={0.01} snap={0.02} marks={QUALITY_MARKS} label="Quality" valueText={`${Math.round(opts.quality * 100)} percent`} onChange={(v) => setOpt({ quality: v }, false)} onCommit={settle} />
+                      <div className="fld"><span className="fld-row"><span>{t('Quality')} <b className="tnum">{Math.round(opts.quality * 100)}%</b></span></span>
+                        <Slider value={opts.quality} min={0.1} max={1} step={0.01} snap={0.02} marks={QUALITY_MARKS} label={t('Quality')} valueText={t('{n} percent', { n: Math.round(opts.quality * 100) })} onChange={(v) => setOpt({ quality: v }, false)} onCommit={settle} />
                       </div>
                     ) : null}
                     {jobTargets.has('svg') && items.some((i) => i.orig) && <OptimizeFields value={opts.optimize ?? DEFAULT_OPTIMIZE} onChange={(optimize) => setOpt({ optimize }, true)} />}
@@ -576,11 +577,11 @@ export function Hub({ tool }: { tool?: ToolDef }) {
                     {jobTargets.has('svg') && items.some((i) => !i.orig) && <TraceStyle value={opts.trace ?? DEFAULT_TRACE} onChange={(trace, now) => setOpt({ trace }, now)} />}
                     {!aiSupported() && fillField}
                     {hasDetails && (jobTargets.has('jpeg') || jobTargets.has('png')) && (
-                      <Row label="Photo details" info="Photos can carry the date, the camera and where they were taken. Remove leaves all of that out of the new file. Keep copies it over, so anyone you send the file to can see it. WebP files cannot keep them.">
-                        <Segmented compact label="Photo details" options={[{ value: 'remove', label: 'Remove' }, { value: 'keep', label: 'Keep' }]} value={opts.keepMeta ? 'keep' : 'remove'} onChange={(v) => setOpt({ keepMeta: v === 'keep' }, true)} />
+                      <Row label={t('Photo details')} info={t('Photos can carry the date, the camera and where they were taken. Remove leaves all of that out of the new file. Keep copies it over, so anyone you send the file to can see it. WebP files cannot keep them.')}>
+                        <Segmented compact label={t('Photo details')} options={[{ value: 'remove', label: t('Remove') }, { value: 'keep', label: t('Keep') }]} value={opts.keepMeta ? 'keep' : 'remove'} onChange={(v) => setOpt({ keepMeta: v === 'keep' }, true)} />
                       </Row>
                     )}
-                    {hasDetails && opts.keepMeta && hasGps && <small className="muted">The new files include where the photos were taken.</small>}
+                    {hasDetails && opts.keepMeta && hasGps && <small className="muted">{t('The new files include where the photos were taken.')}</small>}
                   </div>
                 </Step>
               )}

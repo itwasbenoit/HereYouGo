@@ -12,7 +12,7 @@ import {
 } from '../tools/video-gif/settings.ts'
 import { RangeSlider, Segmented, SizeChange } from '../ui/index.ts'
 import { Stat, Stats, StageFrame } from '../ui/Stage.tsx'
-import { DownloadBar } from './DownloadBar.tsx'
+import { DownloadBar, dl } from './DownloadBar.tsx'
 import { FileBar } from './FileBar.tsx'
 import { Cropper } from './Cropper.tsx'
 import { MediaFormat, type Pick } from './MediaFormat.tsx'
@@ -20,19 +20,20 @@ import { GifLookFields, Row, Stops } from './Fields.tsx'
 import { BenchCrumb } from './BenchCrumb.tsx'
 import { Panel, Step } from './Panel.tsx'
 import type { StageItem } from './Stage.tsx'
+import { t } from '../i18n/index.ts'
 
 export interface VideoSource { id: string; file: File; meta: FileMeta }
 interface Out { url: string; blob: Blob; name: string; w: number; h: number; frames: number; seconds: number }
 interface Entry { info?: VideoInfo; error?: string; s?: GifSettings }
 
 const base = (name: string) => baseName(name, 'video')
-const secs = (t: number) => `${(Math.round(t * 10) / 10).toString()} s`
+const secs = (sec: number) => t('{n} s', { n: (Math.round(sec * 10) / 10).toString() })
 
 /** One-tap starting points: the three sizes people ask for. */
 const PRESETS: { id: string; label: string; patch: Partial<GifSettings> }[] = [
-  { id: 'small', label: 'Small', patch: { width: 320, fps: 10, colors: 64, detail: 'small' } },
-  { id: 'medium', label: 'Medium', patch: { width: 480, fps: 12, colors: 256, detail: 'balanced' } },
-  { id: 'large', label: 'Large', patch: { width: 640, fps: 15, colors: 256, detail: 'full' } },
+  { id: 'small', label: t('Small'), patch: { width: 320, fps: 10, colors: 64, detail: 'small' } },
+  { id: 'medium', label: t('Medium'), patch: { width: 480, fps: 12, colors: 256, detail: 'balanced' } },
+  { id: 'large', label: t('Large'), patch: { width: 640, fps: 15, colors: 256, detail: 'full' } },
 ]
 
 export function GifBench({ sources, skipped, onFormat, onAdd, onRemove, onBack }: {
@@ -127,7 +128,7 @@ export function GifBench({ sources, skipped, onFormat, onAdd, onRemove, onBack }
 
   /** The playing video, in whatever turn the crop screen gives it. It loops inside the chosen part. */
   const clip = (style: React.CSSProperties) => sel && (
-    <video ref={video} src={src} style={style} muted autoPlay loop playsInline preload="auto" onTimeUpdate={loopClip} onLoadedMetadata={() => { if (video.current && s) video.current.currentTime = s.start }} aria-label={`Preview of ${sel.file.name}`} />
+    <video ref={video} src={src} style={style} muted autoPlay loop playsInline preload="auto" onTimeUpdate={loopClip} onLoadedMetadata={() => { if (video.current && s) video.current.currentTime = s.start }} aria-label={t('Preview of {name}', { name: sel.file.name })} />
   )
 
   const stage = !sel ? null : (
@@ -138,15 +139,15 @@ export function GifBench({ sources, skipped, onFormat, onAdd, onRemove, onBack }
           onSelect={setSelId} onRemove={onRemove} onAdd={onAdd}
           stats={
         <Stats id={gifOnScreen ? 'gif' : 'video'}>
-          {info && <Stat label="Dimensions"><b>{gifOnScreen ? `${out.w} × ${out.h}` : `${info.width} × ${info.height}`}</b></Stat>}
-          {info && <Stat label="Length"><b>{gifOnScreen ? secs(out.seconds) : secs(info.duration)}</b></Stat>}
-          <Stat label="File size"><SizeChange before={gifOnScreen ? out.blob.size : sel.file.size} /></Stat>
+          {info && <Stat label={t('Dimensions')}><b>{gifOnScreen ? `${out.w} × ${out.h}` : `${info.width} × ${info.height}`}</b></Stat>}
+          {info && <Stat label={t('Length')}><b>{gifOnScreen ? secs(out.seconds) : secs(info.duration)}</b></Stat>}
+          <Stat label={t('File size')}><SizeChange before={gifOnScreen ? out.blob.size : sel.file.size} /></Stat>
         </Stats>
           }
           aside={out ? (
-            <div className="seg" role="group" aria-label="View">
-              <button type="button" aria-pressed={view === 'edit'} onClick={() => setView('edit')}>Edit</button>
-              <button type="button" aria-pressed={view === 'gif'} onClick={() => setView('gif')}>Result</button>
+            <div className="seg" role="group" aria-label={t('View')}>
+              <button type="button" aria-pressed={view === 'edit'} onClick={() => setView('edit')}>{t('Edit')}</button>
+              <button type="button" aria-pressed={view === 'gif'} onClick={() => setView('gif')}>{t('Result')}</button>
             </div>
           ) : undefined}
           extra={<>
@@ -156,10 +157,10 @@ export function GifBench({ sources, skipped, onFormat, onAdd, onRemove, onBack }
     >
       {gifOnScreen || e.error || !info || !s ? (
         <div className="canvas">
-          {e.error ? <div className="nopreview"><b>Oops</b><span>{e.error}</span></div>
-            : gifOnScreen ? <img src={out.url} alt={`Preview of ${out.name}`} />
+          {e.error ? <div className="nopreview"><b>{t('Oops')}</b><span>{e.error}</span></div>
+            : gifOnScreen ? <img src={out.url} alt={t('Preview of {name}', { name: out.name })} />
             : <>{clip({})}</>}
-          {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />Making your GIF… {Math.round((j.progress ?? 0) * 100)}%</div>}
+          {busy && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />{t('Making your GIF… {pct}%', { pct: Math.round((j.progress ?? 0) * 100) })}</div>}
         </div>
       ) : (
         <Cropper key={sel.id} media={clip} width={info.width} height={info.height} edit={s.edit} busy={busy} onChange={(ed) => change({ edit: ed })} />
@@ -171,69 +172,69 @@ export function GifBench({ sources, skipped, onFormat, onAdd, onRemove, onBack }
   return (
     <main className="bench">
       <BenchCrumb onBack={onBack} skipped={skipped} />
-      <p className="sr-only" aria-live="polite">{busy ? 'Making your GIF' : out && !stale ? `GIF ready, ${formatBytes(out.blob.size)}` : ''}</p>
+      <p className="sr-only" aria-live="polite">{busy ? t('Making your GIF') : out && !stale ? t('GIF ready, {size}', { size: formatBytes(out.blob.size) }) : ''}</p>
       <div className="bench-grid">
         <div className="stage-col">
           {stage}
           {sel && (
             <DownloadBar
-              summary={busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Making your GIF… {Math.round((j.progress ?? 0) * 100)}%</span>
-                : !info && !e.error ? <span className="dl-wait"><span className="spin" aria-hidden="true" />Reading your video…</span>
+              summary={busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{t('Making your GIF… {pct}%', { pct: Math.round((j.progress ?? 0) * 100) })}</span>
+                : !info && !e.error ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{t('Reading your video…')}</span>
                 : out && !stale ? <SizeChange before={sel.file.size} after={out.blob.size} />
                 : <SizeChange before={sel.file.size} />}
-              label={!out || stale ? 'Make GIF' : 'Download GIF'}
+              label={!out || stale ? t('Make GIF') : dl('Download GIF')}
               disabled={!out || stale ? !info || !!e.error || busy : busy}
               onClick={() => (!out || stale ? (make(sel.id, sel.file, s!, key)) : download(out.blob, out.name))}
-              secondary={busy ? <button type="button" className="link solo" onClick={cancel}>Cancel</button> : undefined}
-              note={out && out.blob.size > 15 * 1024 * 1024 ? <p className="warn-note">This GIF is large ({formatBytes(out.blob.size)}). Many sites and chat apps refuse files over 10 to 15 MB. Try Small, fewer colours, or a shorter clip.</p> : undefined}
+              secondary={busy ? <button type="button" className="link solo" onClick={cancel}>{t('Cancel')}</button> : undefined}
+              note={out && out.blob.size > 15 * 1024 * 1024 ? <p className="warn-note">{t('This GIF is large ({size}). Many sites and chat apps refuse files over 10 to 15 MB. Try Small, fewer colours, or a shorter clip.', { size: formatBytes(out.blob.size) })}</p> : undefined}
             />
           )}
         </div>
         <Panel>
           {s && info && (
             <>
-              <Step title="Which part">
+              <Step title={t('Which part')}>
                 <div className="adj roomy">
-                  <div className="fld"><span className="fld-row"><span>Clip <b className="tnum">{clock(s.start)} – {clock(s.end)}</b></span>
-                    <span className="fld-aside tnum"><b>{secs(span)}</b>{s.speed !== 1 ? <> · plays for <b>{secs(span / s.speed)}</b></> : null}</span></span>
-                    <RangeSlider value={{ start: s.start, end: s.end }} limits={{ min: 0, max: info.duration, minSpan: Math.min(0.5, info.duration), maxSpan: Infinity }} labels={['0:00', clock(info.duration).replace(/\.\d$/, '')]} text={(v) => `${secs(v)} into the video`} onChange={(r) => change(r)} />
+                  <div className="fld"><span className="fld-row"><span>{t('Clip')} <b className="tnum">{clock(s.start)} – {clock(s.end)}</b></span>
+                    <span className="fld-aside tnum"><b>{secs(span)}</b>{s.speed !== 1 ? <> · {t('plays for {time}', { time: secs(span / s.speed) })}</> : null}</span></span>
+                    <RangeSlider value={{ start: s.start, end: s.end }} limits={{ min: 0, max: info.duration, minSpan: Math.min(0.5, info.duration), maxSpan: Infinity }} labels={['0:00', clock(info.duration).replace(/\.\d$/, '')]} text={(v) => t('{time} into the video', { time: secs(v) })} onChange={(r) => change(r)} />
                   </div>
                 </div>
               </Step>
 
-              <Step title="Size and quality">
+              <Step title={t('Size and quality')}>
                 <div className="adj roomy">
-                  <div className="presets" role="group" aria-label="Size presets">
+                  <div className="presets" role="group" aria-label={t('Size presets')}>
                     {PRESETS.map((p) => (
                       <button key={p.id} type="button" aria-pressed={preset?.id === p.id} onClick={() => change(p.patch)}>
                         {p.label}
                       </button>
                     ))}
                   </div>
-                  <div className="fld"><span className="fld-row"><span>Width <b className="tnum">{s.width} px</b></span>
+                  <div className="fld"><span className="fld-row"><span>{t('Width')} <b className="tnum">{t('{n} px', { n: s.width })}</b></span>
                     <span className="fld-aside tnum">{dims ? `${dims[0]} × ${dims[1]}` : ''}</span></span>
-                    <Stops label="Width in pixels" stops={widthStops} value={s.width} text={(v) => String(v)} onChange={(v) => change({ width: v })} />
+                    <Stops label={t('Width in pixels')} stops={widthStops} value={s.width} text={(v) => String(v)} onChange={(v) => change({ width: v })} />
                   </div>
-                  <div className="fld"><span className="fld-row"><span>Frame rate <b className="tnum">{s.fps} per second</b></span>
-                    <span className="fld-aside tnum">{frames} frames</span></span>
-                    <Stops label="Frames per second" stops={fpsStops} value={s.fps} text={(v) => String(v)} onChange={(v) => change({ fps: v })} />
+                  <div className="fld"><span className="fld-row"><span>{t('Frame rate')} <b className="tnum">{t('{n} per second', { n: s.fps })}</b></span>
+                    <span className="fld-aside tnum">{t('{n, plural, one {# frame} other {# frames}}', { n: frames })}</span></span>
+                    <Stops label={t('Frames per second')} stops={fpsStops} value={s.fps} text={(v) => String(v)} onChange={(v) => change({ fps: v })} />
                   </div>
                   <GifLookFields colors={s.colors} detail={s.detail} dither={s.dither} onChange={change} />
                 </div>
               </Step>
 
-              <Step title="Playback">
+              <Step title={t('Playback')}>
                 <div className="adj roomy">
-                  <Row label="Speed">
-                    <Segmented compact label="Speed" options={SPEEDS.map((v) => ({ value: String(v), label: `${v}×` }))} value={String(s.speed)} onChange={(v) => change({ speed: +v })} />
+                  <Row label={t('Speed')}>
+                    <Segmented compact label={t('Speed')} options={SPEEDS.map((v) => ({ value: String(v), label: `${v}×` }))} value={String(s.speed)} onChange={(v) => change({ speed: +v })} />
                   </Row>
-                  <Row label="Repeat">
-                    <Segmented compact label="Repeat" options={[{ value: 'loop', label: 'Forever' }, { value: 'once', label: 'Once' }]} value={s.loop ? 'loop' : 'once'} onChange={(v) => change({ loop: v === 'loop' })} />
+                  <Row label={t('Repeat')}>
+                    <Segmented compact label={t('Repeat')} options={[{ value: 'loop', label: t('Forever') }, { value: 'once', label: t('Once') }]} value={s.loop ? 'loop' : 'once'} onChange={(v) => change({ loop: v === 'loop' })} />
                   </Row>
                 </div>
               </Step>
 
-              <Step title="Format">
+              <Step title={t('Format')}>
                 <MediaFormat value="gif" hasPicture gifOk onPick={(to) => { if (to !== 'gif') onFormat(to) }} />
               </Step>
             </>

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { canShareFiles } from '../lib/files.ts'
+import { t } from '../i18n/index.ts'
 
 /** On a phone the file goes to the share sheet (Save Image, Save to Files…), so the button says "Save", not "Download". */
-export const saveWord = (label: string) => (canShareFiles() ? label.replace(/^Download\b/, 'Save') : label)
+/** A "Download …" label in the page's language; on a phone the same sentence with "Save" (catalogs carry both: "Download X" and "Save X"). */
+export const dl = (label: string, vars?: Record<string, string | number>) => t(canShareFiles() ? label.replace(/^Download\b/, 'Save') : label, vars)
 
 /**
  * The one way to finish, the same for photos, PDFs and videos: under the picture, where you are looking. Left: what you
@@ -35,12 +37,12 @@ export function DownloadBar({ summary, label, onClick, disabled, secondary, note
   return (
     <>
       <div className="dl-slot" ref={slot} style={stuck && h ? { minHeight: h } : undefined}>
-      <section className={`dl-bar${stuck ? ' stuck' : ''}`} ref={bar} aria-label="Save your file">
+      <section className={`dl-bar${stuck ? ' stuck' : ''}`} ref={bar} aria-label={t('Save your file')}>
         <div className="dl-row">
           <div className="dl-sum" aria-live="polite">{summary}</div>
           <div className="dl-acts">
             {secondary}
-            <button type="button" className="btn-ink" disabled={disabled} onClick={onClick}>{saveWord(label)}</button>
+            <button type="button" className="btn-ink" disabled={disabled} onClick={onClick}>{label}</button>
           </div>
         </div>
       </section>

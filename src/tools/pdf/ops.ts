@@ -1,6 +1,7 @@
 // PDF editing with pdf-lib. Pure bytes in, bytes out: no DOM, so it runs in tests too.
 import { degrees, PDFDocument } from 'pdf-lib'
 import type { Turn } from '../image-convert/edit.ts'
+import { t } from '../../i18n/index.ts'
 export type PageFit = 'image' | 'a4' | 'letter'
 export type Part =
   | { kind: 'pdf'; bytes: Uint8Array }
@@ -8,7 +9,7 @@ export type Part =
 /** One page of the result: which page of the source (0-based) and how far to turn it extra. */
 export interface PageRef { page: number; turn: Turn }
 
-export class LockedPdfError extends Error { constructor() { super('This PDF is locked with a password. Unlock it first, then try again.') } }
+export class LockedPdfError extends Error { constructor() { super(t('This PDF is locked with a password. Unlock it first, then try again.')) } }
 
 export async function loadPdf(bytes: Uint8Array): Promise<PDFDocument> {
   try { return await PDFDocument.load(bytes, { updateMetadata: false }) }
@@ -62,19 +63,19 @@ export async function pickPages(src: PDFDocument, refs: PageRef[]): Promise<Uint
 export function parseRanges(text: string, total: number): { groups: number[][] } | { error: string } {
   const groups: number[][] = []
   for (const raw of text.split(/[,;]+/)) {
-    const t = raw.trim()
-    if (!t) continue
-    const m = t.match(/^(\d*)\s*[-–]\s*(\d*)$/) ?? t.match(/^(\d+)$/)
-    if (!m) return { error: `"${t}" isn't a page or a range. Try 1-3, 5` }
+    const part = raw.trim()
+    if (!part) continue
+    const m = part.match(/^(\d*)\s*[-–]\s*(\d*)$/) ?? part.match(/^(\d+)$/)
+    if (!m) return { error: t('"{part}" isn\'t a page or a range. Try 1-3, 5', { part }) }
     const a = m[2] === undefined ? +m[1] : m[1] ? +m[1] : 1
     const b = m[2] === undefined ? +m[1] : m[2] ? +m[2] : total
-    if (a < 1 || b < 1) return { error: 'Pages start at 1' }
+    if (a < 1 || b < 1) return { error: t('Pages start at 1') }
     const bad = Math.max(a, b)
-    if (bad > total) return { error: `Page ${bad} isn't in this PDF. It has ${total}` }
+    if (bad > total) return { error: t("Page {n} isn't in this PDF. It has {total}", { n: bad, total }) }
     const lo = Math.min(a, b), hi = Math.max(a, b)
     groups.push(Array.from({ length: hi - lo + 1 }, (_, i) => lo - 1 + i))
   }
-  return groups.length ? { groups } : { error: 'Type the pages you want, like 1-3, 5' }
+  return groups.length ? { groups } : { error: t('Type the pages you want, like 1-3, 5') }
 }
 
 

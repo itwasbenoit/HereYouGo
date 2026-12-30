@@ -2,6 +2,7 @@
 import * as pdfjs from 'pdfjs-dist'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { t } from '../../i18n/index.ts'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -16,8 +17,8 @@ export async function openPdf(file: File): Promise<PdfInfo> {
     }).promise
     return { doc, numPages: doc.numPages }
   } catch (e) {
-    if ((e as Error).name === 'PasswordException') throw new Error('This PDF is locked with a password. Unlock it first, then try again.')
-    throw new Error("This PDF can't be read. It may be damaged.")
+    if ((e as Error).name === 'PasswordException') throw new Error(t('This PDF is locked with a password. Unlock it first, then try again.'))
+    throw new Error(t("This PDF can't be read. It may be damaged."))
   }
 }
 
@@ -46,7 +47,7 @@ export function drawPage(doc: PDFDocumentProxy, n: number, canvas: HTMLCanvasEle
 }
 
 export const canvasToBlob = (c: HTMLCanvasElement, type: 'image/jpeg' | 'image/png', quality = 0.92) =>
-  new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not make the picture'))), type, quality))
+  new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error(t('Could not make the picture')))), type, quality))
 
 /** The size of a page in points, as shown (turn included). */
 export async function pageSize(doc: PDFDocumentProxy, n: number) {

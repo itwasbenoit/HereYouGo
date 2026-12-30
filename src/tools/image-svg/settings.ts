@@ -1,4 +1,5 @@
 // What the person chooses when turning a picture into an SVG, and what that means for the tracer. Pure data: no DOM.
+import { t } from '../../i18n/index.ts'
 
 export type Look = 'logo' | 'art' | 'photo' | 'bw'
 export interface TraceSettings {
@@ -18,10 +19,10 @@ export interface TraceSettings {
 }
 
 export const LOOKS: { value: Look; label: string; hint: string }[] = [
-  { value: 'logo', label: 'Logo', hint: 'Flat colours' },
-  { value: 'art', label: 'Artwork', hint: 'Drawings, icons' },
-  { value: 'photo', label: 'Photo', hint: 'Many colours, big file' },
-  { value: 'bw', label: 'Black & white', hint: 'Line art, scans' },
+  { value: 'logo', label: t('Logo'), hint: t('Flat colours') },
+  { value: 'art', label: t('Artwork'), hint: t('Drawings, icons') },
+  { value: 'photo', label: t('Photo'), hint: t('Many colours, big file') },
+  { value: 'bw', label: t('Black & white'), hint: t('Line art, scans') },
 ]
 export const COLOR_STOPS = [2, 4, 8, 16, 32, 64]
 const LOOK_COLORS: Record<Look, number> = { logo: 8, art: 32, photo: 64, bw: 2 }

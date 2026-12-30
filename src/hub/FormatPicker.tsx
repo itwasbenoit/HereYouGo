@@ -1,4 +1,5 @@
-import type { Action, Combine, Group } from '../lib/planner.ts'
+import { TO_NAME, type Action, type Combine, type Group } from '../lib/planner.ts'
+import { t } from '../i18n/index.ts'
 import { formatTone, Segmented, type SegOption } from '../ui/index.ts'
 
 type Choice = 'jpeg' | 'png' | 'webp' | 'svg' | 'auto'
@@ -16,9 +17,9 @@ export function FormatPicker({ group, value, onPick }: { group: Group; value?: P
   const one = group.fileIds.length === 1 // one picture: "each" and "all in one" would only confuse
   const acts = group.actions.filter((a) => a.to || a.combine)
   const option = (a: Action): SegOption<string> => ({
-    value: key(asPick(a)), label: a.to === 'auto' ? 'Best for each' : a.title.replace(/^Smaller /, ''),
+    value: key(asPick(a)), label: a.to === 'auto' ? t('Best for each') : a.to ? TO_NAME[a.to] : a.title,
     tone: a.to === 'auto' ? undefined : formatTone(a.combine ?? a.to!),
-    disabled: a.status !== 'ready', title: a.status !== 'ready' ? a.why : undefined, badge: a.recommended && a.to !== 'auto' ? 'Best' : undefined,
+    disabled: a.status !== 'ready', title: a.status !== 'ready' ? a.why : undefined, badge: a.recommended && a.to !== 'auto' ? t('Best') : undefined,
   })
   const on = value && acts.find((a) => key(asPick(a)) === key(value))
   const row = (label: string, list: Action[]) => list.length > 0 && (
@@ -28,8 +29,8 @@ export function FormatPicker({ group, value, onPick }: { group: Group; value?: P
   )
   return (
     <div className="fld fmt-groups">
-      {row(one ? 'Image' : 'Each picture', acts.filter((a) => a.to))}
-      {row(one ? 'Or make a' : 'All in one file', acts.filter((a) => a.combine))}
+      {row(one ? t('Image') : t('Each picture'), acts.filter((a) => a.to))}
+      {row(one ? t('Or make a') : t('All in one file'), acts.filter((a) => a.combine))}
     </div>
   )
 }

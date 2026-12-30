@@ -1,6 +1,8 @@
 // The single source of truth for tools. The app, the per-tool HTML pages, the sitemap and the
 // response headers (build/toolPages.ts) are all generated from this list. Pure data: no DOM, no React.
 import { FORMATS, type ImageFormat, type OutputFormat } from './image-convert/formats.ts'
+import { t, locale } from '../i18n/index.ts'
+import { stripLocale } from '../i18n/detect.ts'
 import type { Background } from './ai/settings.ts'
 import type { Level, Target } from './media/settings.ts'
 
@@ -14,6 +16,10 @@ export interface ToolDef {
   title: string
   h1: string
   description: string
+  /** the first sentence of the description, the part that is specific to this tool. The page shows it (translated) above the shared privacy line. */
+  blurb: string
+  /** values for {placeholders} in the blurb */
+  blurbVars?: Record<string, string>
   group: ToolGroup
   /** 'soon' tools show on the home page but get no page yet */
   status: 'live' | 'soon'
@@ -57,6 +63,7 @@ function pair(from: ImageFormat, to: OutputFormat, extra: Partial<ToolDef> = {})
     slug: `${from === 'jpeg' ? 'jpg' : from}-to-${to === 'jpeg' ? 'jpg' : to}`,
     title: `${a} to ${b} Converter: Free, Private, No Upload`,
     h1: `${a} to ${b}`,
+    blurb: 'Convert {from} to {to}.', blurbVars: { from: a, to: b },
     description: `Convert ${a} to ${b} in your browser. Your files never leave your device: no upload, no account, no limits, no watermark.`,
     group: 'images',
     status: 'live',
@@ -70,7 +77,7 @@ function pair(from: ImageFormat, to: OutputFormat, extra: Partial<ToolDef> = {})
 const PRIVATE = 'Your files never leave your device: no upload, no account, no limits, no watermark.'
 function textTools(): ToolDef[] {
   const t = (slug: string, title: string, h1: string, description: string, text: 'md' | 'txt', noun: string): ToolDef =>
-    ({ slug, title, h1, description: `${description} In your browser. ${PRIVATE}`, group: 'pdf', status: 'live', engine: 'text', text, noun })
+    ({ slug, title, h1, blurb: description, description: `${description} In your browser. ${PRIVATE}`, group: 'pdf', status: 'live', engine: 'text', text, noun })
   return [
     t('markdown-to-pdf', 'Markdown to PDF Converter: Free, Private, No Upload', 'Markdown to PDF', 'Turn a Markdown file into a clean PDF with real text.', 'md', 'Markdown file'),
     t('txt-to-pdf', 'Text to PDF Converter: Free, Private, No Upload', 'Text to PDF', 'Turn a text file into a PDF, line for line.', 'txt', 'text file'),
@@ -78,7 +85,7 @@ function textTools(): ToolDef[] {
 }
 function pdfTools(): ToolDef[] {
   const t = (slug: string, title: string, h1: string, description: string, action: ToolDef['action'], extra: Partial<ToolDef> = {}): ToolDef =>
-    ({ slug, title, h1, description: `${description} In your browser. ${PRIVATE}`, group: 'pdf', status: 'live', engine: 'pdf', action, ...extra })
+    ({ slug, title, h1, blurb: description, description: `${description} In your browser. ${PRIVATE}`, group: 'pdf', status: 'live', engine: 'pdf', action, ...extra })
   return [
     t('merge-pdf', 'Merge PDF: Combine PDF Files. Free, Private', 'Merge PDF', 'Combine PDF files into one, in the order you want.', 'merge'),
     t('images-to-pdf', 'Images to PDF: JPG, PNG, HEIC to PDF. Private', 'Images to PDF', 'Turn photos and images into one PDF.', 'merge', { from: ['jpeg', 'png', 'webp', 'heic', 'avif', 'gif', 'bmp', 'svg'], engine: 'image-convert', combine: 'pdf' }),
@@ -95,6 +102,7 @@ function pdfTools(): ToolDef[] {
 function slideshowTools(): ToolDef[] {
   const t = (slug: string, name: string, from: ToolDef['from']): ToolDef => ({
     slug, title: `${name} to GIF: Make an Animated GIF. Free, Private`, h1: `${name} to GIF`,
+    blurb: name === 'Images' ? 'Put several pictures in one animated GIF.' : 'Put several {name} files in one animated GIF.', blurbVars: { name },
     description: `Put several ${name === 'Images' ? 'pictures' : `${name} files`} in one animated GIF. In your browser. ${PRIVATE}`,
     group: 'images', status: 'live', engine: 'image-convert', combine: 'gif', from,
   })
@@ -104,6 +112,7 @@ function slideshowTools(): ToolDef[] {
 function gifTools(): ToolDef[] {
   const t = (slug: string, name: string, noun: string): ToolDef => ({
     slug, title: `${name} to GIF Converter: Free, Private, No Upload`, h1: `${name} to GIF`,
+    blurb: 'Turn a video into a GIF. Choose the moment, size and quality.',
     description: `Turn ${noun} into a GIF in your browser. Choose the moment, size and quality. Your files never leave your device: no upload, no account, no limits.`,
     group: 'audio-video', status: 'live', engine: 'video-gif',
   })
@@ -112,7 +121,7 @@ function gifTools(): ToolDef[] {
 
 function mediaTools(): ToolDef[] {
   const t = (slug: string, title: string, h1: string, description: string, noun: string, media: ToolDef['media']): ToolDef =>
-    ({ slug, title, h1, description: `${description} In your browser. ${PRIVATE}`, group: 'audio-video', status: 'live', engine: 'media', media, noun })
+    ({ slug, title, h1, blurb: description, description: `${description} In your browser. ${PRIVATE}`, group: 'audio-video', status: 'live', engine: 'media', media, noun })
   return [
     t('compress-video', 'Compress Video: Make a Video Smaller. Free, Private', 'Compress video', 'Make a video smaller: pick the size and quality, trim it.', 'video', { target: 'mp4', level: 'balanced' }),
     t('mov-to-mp4', 'MOV to MP4 Converter: Free, Private, No Upload', 'MOV to MP4', 'Turn an iPhone MOV video into an MP4 that plays everywhere.', 'video', { target: 'mp4', level: 'keep' }),
@@ -126,7 +135,7 @@ function mediaTools(): ToolDef[] {
 
 function archiveTools(): ToolDef[] {
   const t = (slug: string, title: string, h1: string, description: string, archive: ToolDef['archive'], noun: string): ToolDef =>
-    ({ slug, title, h1, description: `${description} In your browser. ${PRIVATE}`, group: 'archives', status: 'live', engine: 'archive', archive, noun })
+    ({ slug, title, h1, blurb: description, description: `${description} In your browser. ${PRIVATE}`, group: 'archives', status: 'live', engine: 'archive', archive, noun })
   return [
     t('open-archive', 'Open ZIP, RAR, 7z, TAR Files Online. Free, Private', 'Open ZIP, RAR, 7z and TAR', 'See inside an archive and take out the files you want.', 'extract', 'archive'),
     t('extract-zip', 'Unzip Files Online: Open a ZIP. Free, Private', 'Unzip a ZIP file', 'Open a ZIP, look inside and save the files you pick.', 'extract', 'ZIP file'),
@@ -145,11 +154,13 @@ function aiTools(): ToolDef[] {
   return [
     {
       slug: 'remove-background', title: 'Remove Background from Image: Free, Private', h1: 'Remove background',
+      blurb: 'Cut the background out of a photo and keep the person or thing.',
       description: 'Cut the background out of a photo and keep the person or thing. In your browser. Your pictures never leave your device: no upload, no account.',
       group: 'ai', status: 'live', engine: 'image-convert', ai: { background: 'remove' }, noun: 'picture',
     },
     {
       slug: 'upscale-image', title: 'Upscale Image: Make a Picture Bigger. Free, Private', h1: 'Make a picture bigger',
+      blurb: 'Make a small or blurry picture 2 or 4 times bigger and sharper.',
       description: 'Make a small or blurry picture 2 or 4 times bigger and sharper. In your browser. Your pictures never leave your device: no upload, no account.',
       group: 'ai', status: 'live', engine: 'image-convert', ai: { scale: 2 }, noun: 'picture',
     },
@@ -176,7 +187,7 @@ const LIST_LABEL: Record<string, string> = {
 }
 
 const EDIT_PICTURE = (slug: string, title: string, h1: string, description: string): ToolDef => ({
-  slug, title, h1, description, group: 'images', status: 'live', engine: 'image-convert', noun: 'picture',
+  slug, title, h1, blurb: description.split(' In your browser.')[0], description, group: 'images', status: 'live', engine: 'image-convert', noun: 'picture',
 })
 
 const ALL: ToolDef[] = [
@@ -193,6 +204,7 @@ const ALL: ToolDef[] = [
   pair('avif', 'jpeg'),
   ...(['png', 'jpeg', 'webp'] as const).map((f) => pair(f, 'svg', {
     title: `${L(f)} to SVG Converter: Trace to Vector. Free, Private`,
+    blurb: 'Turn a {from} into an SVG vector. Choose colours and detail.', blurbVars: { from: L(f) },
     description: `Turn a ${L(f)} into an SVG vector in your browser. Choose colours and detail. Nothing is uploaded.`,
     note: 'Best for logos, icons, drawings and line art. Photos become large, painted-looking SVGs.',
   })),
@@ -200,6 +212,7 @@ const ALL: ToolDef[] = [
     slug: 'image-to-svg',
     title: 'Image to SVG: Vectorize a Picture. Free, Private',
     h1: 'Image to SVG',
+    blurb: 'Trace a logo, drawing or scan into a clean SVG vector. Choose colours and detail.',
     description: `Trace a logo, drawing or scan into a clean SVG vector. Choose colours and detail. Nothing is uploaded.`,
     group: 'images', status: 'live', engine: 'image-convert', from: ['png', 'jpeg', 'webp', 'heic', 'avif', 'gif', 'bmp'], to: 'svg',
     note: 'Best for logos, icons, drawings and line art. Photos become large, painted-looking SVGs.',
@@ -208,6 +221,7 @@ const ALL: ToolDef[] = [
     slug: 'optimize-svg',
     title: 'Optimize SVG: Minify and Compress SVG Files. Free, Private',
     h1: 'Optimize SVG',
+    blurb: 'Make an SVG file smaller without changing how it looks: minify paths, drop editor junk and scripts.',
     description: 'Make an SVG file smaller without changing how it looks: minify paths, drop editor junk and scripts. Nothing is uploaded.',
     group: 'images', status: 'live', engine: 'image-convert', from: ['svg'], to: 'svg', noun: 'SVG',
     note: 'Lossless to the eye at 3 digits. Scripts, comments and editor data are taken out.',
@@ -219,6 +233,7 @@ const ALL: ToolDef[] = [
     slug: 'image-converter',
     title: 'Image Converter: JPG, PNG, WebP, HEIC, AVIF. Free and Private',
     h1: 'Image converter',
+    blurb: 'Convert HEIC, WebP, AVIF, SVG, PNG, JPG, GIF and BMP images to JPG, PNG or WebP.',
     description: 'Convert HEIC, WebP, AVIF, SVG, PNG, JPG, GIF and BMP images to JPG, PNG or WebP in your browser. Nothing is uploaded.',
     group: 'images',
     status: 'live',
@@ -241,9 +256,18 @@ export const TOOLS: ToolDef[] = ALL.map((t) => {
   return UNLISTED.includes(t.slug) ? { ...t, list: false } : label ? { ...t, list: label } : t
 })
 
+/** The name of a tool in the page's language: "HEIC to JPG" is built from its two halves, any other name is looked up whole. */
+export function toolName(tool: Pick<ToolDef, 'h1'>): string {
+  const m = tool.h1.match(/^([\w.&-]+) to ([\w.&-]+)$/)
+  return m ? t('{from} to {to}', { from: t(m[1]), to: t(m[2]) }) : t(tool.h1)
+}
+export const groupName = (g: ToolGroup) => t(GROUPS[g])
+/** The line under a tool's name: what it does, then what every tool promises. English keeps the full description. */
+export const toolBlurb = (tool: ToolDef) => (locale() === 'en' ? tool.description : `${t(tool.blurb, tool.blurbVars)} ${t('In your browser. Your files never leave your device: no upload, no account, no limits, no watermark.')}`)
+
 export const liveTools = () => TOOLS.filter((t) => t.status === 'live')
 
 export function findTool(pathname: string): ToolDef | undefined {
-  const slug = pathname.replace(/^\/+|\/+$/g, '')
+  const slug = stripLocale(pathname).replace(/^\/+|\/+$/g, '')
   return liveTools().find((t) => t.slug === slug)
 }

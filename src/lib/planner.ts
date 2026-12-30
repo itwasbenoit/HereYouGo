@@ -3,6 +3,7 @@
 import type { OutputFormat } from '../tools/image-convert/formats.ts'
 import { groupLabel, kindKey, type Kind } from './kinds.ts'
 import type { FileMeta } from './metadata.ts'
+import { t } from '../i18n/index.ts'
 
 export interface Capabilities { webpEncode: boolean; /** can this browser decode video frames (WebCodecs)? */ videoDecode: boolean }
 
@@ -40,7 +41,7 @@ export const groupId = (k: Kind) => (k.family === 'image' ? 'image' : kindKey(k)
 
 export interface PlanFile { id: string; meta: FileMeta }
 
-const TO_NAME: Record<OutputFormat, string> = { jpeg: 'JPG', png: 'PNG', webp: 'WebP', svg: 'SVG' }
+export const TO_NAME: Record<OutputFormat, string> = { jpeg: 'JPG', png: 'PNG', webp: 'WebP', svg: 'SVG' }
 
 /** The best target for one file. Looks at the actual file, not just its format. */
 export function recommendFor(meta: FileMeta, caps: Capabilities): OutputFormat {
@@ -58,21 +59,21 @@ function imageActions(metas: FileMeta[], caps: Capabilities): Action[] {
   const recs = new Set(metas.map((m) => recommendFor(m, caps)))
   const rec: OutputFormat | 'auto' = recs.size === 1 ? [...recs][0] : 'auto'
   const actions: Action[] = []
-  if (rec === 'auto') actions.push({ id: 'image:auto', title: 'Best for each', status: 'ready', recommended: true, to: 'auto' })
+  if (rec === 'auto') actions.push({ id: 'image:auto', title: t('Best for each'), status: 'ready', recommended: true, to: 'auto' })
   for (const to of ['jpeg', 'png', 'webp', 'svg'] as OutputFormat[]) {
     // Same format in and out is real: a smaller file. JPG and WebP lower the quality, PNG uses fewer colours.
     const allSame = metas.every((m) => sameFormat(m, to))
     const unavailable = to === 'webp' && !caps.webpEncode
     actions.push({
-      id: `image:${to}`, title: allSame ? `Smaller ${TO_NAME[to]}` : TO_NAME[to], to,
-      status: unavailable ? 'unavailable' : 'ready', why: unavailable ? "Your browser can't make WebP files. Try Chrome or Firefox" : undefined,
+      id: `image:${to}`, title: allSame ? t('Smaller {format}', { format: TO_NAME[to] }) : TO_NAME[to], to,
+      status: unavailable ? 'unavailable' : 'ready', why: unavailable ? t("Your browser can't make WebP files. Try Chrome or Firefox") : undefined,
       recommended: !unavailable && rec === to,
     })
   }
   const two = metas.length > 1
   actions.push(
     { id: 'image:pdf', title: 'PDF', status: 'ready', combine: 'pdf' },
-    { id: 'image:gif', title: 'GIF', status: two ? 'ready' : 'unavailable', why: two ? undefined : 'A GIF needs two or more pictures', combine: 'gif' },
+    { id: 'image:gif', title: 'GIF', status: two ? 'ready' : 'unavailable', why: two ? undefined : t('A GIF needs two or more pictures'), combine: 'gif' },
   )
   return actions
 }
@@ -94,7 +95,7 @@ export function planGroups(files: PlanFile[], caps: Capabilities): Group[] {
     .map(([id, fs]) => {
       const formats = [...new Set(fs.map((f) => f.meta.kind.format))]
       const kind = fs[0].meta.kind
-      const label = kind.family === 'image' && formats.length > 1 ? `${fs.length} images` : groupLabel(kind, fs.length)
+      const label = kind.family === 'image' && formats.length > 1 ? t('{n} images', { n: fs.length }) : groupLabel(kind, fs.length)
       return { id, kind, label, formats, fileIds: fs.map((f) => f.id), actions: actionsFor(kind, fs.map((f) => f.meta), caps) }
     })
     .sort((a, b) => order.indexOf(a.kind.family) - order.indexOf(b.kind.family))
@@ -103,7 +104,7 @@ export function planGroups(files: PlanFile[], caps: Capabilities): Group[] {
 /** Warnings worth showing BEFORE converting, per file, for a chosen target. */
 export function warningsFor(meta: FileMeta, _to: OutputFormat): string[] {
   const w: string[] = []
-  if (meta.animated) w.push('Only the first picture of the animation is kept')
-  if (meta.colorProfile && /p3|display|adobe|prophoto|rec\.?\s?2020/i.test(meta.colorProfile)) w.push('Colours may look a little different')
+  if (meta.animated) w.push(t('Only the first picture of the animation is kept'))
+  if (meta.colorProfile && /p3|display|adobe|prophoto|rec\.?\s?2020/i.test(meta.colorProfile)) w.push(t('Colours may look a little different'))
   return w
 }

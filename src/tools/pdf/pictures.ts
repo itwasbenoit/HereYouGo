@@ -3,8 +3,9 @@
 import type { ConvertPool } from '../image-convert/runner.ts'
 import type { Edit } from '../image-convert/edit.ts'
 import type { PageFit, Part } from './ops.ts'
+import { t } from '../../i18n/index.ts'
 
-export const PAGE_FITS: { value: PageFit; label: string }[] = [{ value: 'image', label: 'Fit picture' }, { value: 'a4', label: 'A4' }, { value: 'letter', label: 'Letter' }]
+export const PAGE_FITS: { value: PageFit; label: string }[] = [{ value: 'image', label: t('Fit picture') }, { value: 'a4', label: 'A4' }, { value: 'letter', label: 'Letter' }]
 
 export async function pictureForPdf(pool: Pick<ConvertPool, 'run'>, file: File, o: { alpha?: boolean; /** JPG quality, 0..1 */ quality?: number; edit?: Edit } = {}): Promise<Extract<Part, { kind: 'image' }>> {
   const to = o.alpha ? 'png' : 'jpeg'

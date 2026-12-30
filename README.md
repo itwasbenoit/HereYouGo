@@ -49,6 +49,7 @@ If it saved you some trouble, you can say thanks with a coffee. It's **optional*
 - **Video and sound:** MP4, WebM, GIF, MP3, M4A and WAV. Trim, crop, resize.
 - **Archives:** open ZIP, RAR, 7z, TAR, GZ, ISO and CAB. Make ZIPs.
 - **AI, on your device:** remove a background, make a picture 2x or 4x bigger. The models download once and are cached.
+- **17 languages:** English, Spanish, Portuguese, French, German, Italian, Indonesian, Turkish, Polish, Dutch, Vietnamese, Russian, Ukrainian, Japanese, Korean and Chinese (simplified and traditional). Each has its own home page (`/es/`, `/ja/`, ...).
 - **Drop anything:** drop a *mix* of files and it offers what fits each one.
 
 ## Principles

@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.ts'
 // Slow work that starts on a button: converting a video, making a GIF. One board holds a job per id (usually one per file)
 // and knows the whole life of each: running with progress, cancelled, failed, done, and "out of date" once the settings
 // it was made from have changed. Framework-free, so it is tested without a browser; `hub/useJobs.ts` wires it to React.
@@ -66,7 +67,7 @@ export class JobBoard<T> {
       this.set(id, { progress: undefined, madeFrom: key, out })
     } catch (e) {
       if (!mine() || (e as { code?: string }).code === 'cancelled') return
-      this.set(id, { progress: undefined, failed: (e as Error).message || 'Something went wrong. Try again.' })
+      this.set(id, { progress: undefined, failed: (e as Error).message || t('Something went wrong. Try again.') })
     } finally {
       if (mine()) this.live.delete(id)
       if (!this.live.size) { this.awake?.(); this.awake = undefined }

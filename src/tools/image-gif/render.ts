@@ -2,6 +2,7 @@
 // are decoded one at a time, so a hundred photos cost no more memory than two. Runs in a worker.
 import { encodeGif } from '../video-gif/encode.ts'
 import { clampSettings, frameSize, placement, TOLERANCE, type PicGifSettings } from './settings.ts'
+import { t } from '../../i18n/index.ts'
 
 export class PicGifError extends Error {
   code: 'cancelled' | 'unreadable'
@@ -12,8 +13,8 @@ export interface PicGifResult { blob: Blob; width: number; height: number; frame
 export type Progress = (done: number, of: number, phase: 'colours' | 'frames') => void
 
 export async function renderPicturesGif(pictures: Blob[], wanted: PicGifSettings, onProgress?: Progress, signal?: AbortSignal): Promise<PicGifResult> {
-  if (!pictures.length) throw new PicGifError('unreadable', 'Add some pictures first.')
-  const first = await createImageBitmap(pictures[0]).catch(() => { throw new PicGifError('unreadable', "We couldn't read the first picture.") })
+  if (!pictures.length) throw new PicGifError('unreadable', t('Add some pictures first.'))
+  const first = await createImageBitmap(pictures[0]).catch(() => { throw new PicGifError('unreadable', t("We couldn't read the first picture.")) })
   const s = clampSettings(wanted, first.width)
   const [w, h] = frameSize(first.width, first.height, s.width)
   first.close()
@@ -39,6 +40,6 @@ export async function renderPicturesGif(pictures: Blob[], wanted: PicGifSettings
     },
     onProgress, check: () => { if (signal?.aborted) throw new PicGifError('cancelled', 'Stopped.') },
   })
-  if (!frames) throw new PicGifError('unreadable', 'None of the pictures could be read.')
+  if (!frames) throw new PicGifError('unreadable', t('None of the pictures could be read.'))
   return { blob, width: w, height: h, frames, seconds: pictures.length * s.seconds }
 }

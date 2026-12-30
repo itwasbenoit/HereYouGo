@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PdfInfo } from '../tools/pdf/render.ts'
 import { drawPage } from '../tools/pdf/render.ts'
+import { t } from '../i18n/index.ts'
 
 /** One page of a PDF, drawn only once it scrolls into view. */
 export function PageThumb({ info, n, turn = 0, width = 220, boxed }: { info: PdfInfo; n: number; turn?: number; width?: number; /** every page in the same 3:4 frame, so portrait and landscape pages line up */ boxed?: boolean }) {
@@ -19,7 +20,7 @@ export function PageThumb({ info, n, turn = 0, width = 220, boxed }: { info: Pdf
     void drawPage(info.doc, n, ref.current, { width: width * Math.min(2, window.devicePixelRatio || 1), turn, cancelled: () => stop }).catch(() => {})
     return () => { stop = true }
   }, [seen, info, n, turn, width])
-  const canvas = <canvas ref={ref} className="pg-canvas" role="img" aria-label={`Page ${n}`} width={width} height={Math.round(width * 1.3)} />
+  const canvas = <canvas ref={ref} className="pg-canvas" role="img" aria-label={t('Page {n}', { n })} width={width} height={Math.round(width * 1.3)} />
   return boxed ? <span className="pg-box">{canvas}</span> : canvas
 }
 

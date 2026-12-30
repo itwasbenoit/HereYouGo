@@ -40,3 +40,6 @@ PLAYWRIGHT=/path/to/node_modules/ node scripts/make-icons.mjs        # public/ic
 ```
 
 Run `make-og` after adding a tool or changing a tool's `h1`. The page head (canonical, Open Graph, Twitter, JSON-LD) and `robots.txt` / `sitemap.xml` are written by `build/toolPages.ts`. Set `SITE_URL` for the real domain.
+
+## Languages
+Add a text: write `t('Your text')` (or `t('Hi {name}', { name })`), then add it to each file in `src/i18n/catalogs/`. `npm run i18n` shows what is missing and `npm test` refuses to pass until every language has it. Add a language: a row in `src/i18n/locales.ts`, its title and description in `src/i18n/meta.ts`, a catalog file, and a line in `src/i18n/load.ts`. Mark a language `DRAFT` in `meta.ts` to keep it out of the sitemap and `hreflang` until a native speaker has read it. Details in ARCHITECTURE.md (*Languages*).

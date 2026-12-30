@@ -6,6 +6,7 @@ import {
   ALL_FORMATS, BlobSource, BufferTarget, canEncodeAudio, canEncodeVideo, Conversion, ConversionCanceledError, Input, Mp3OutputFormat, Mp4OutputFormat,
   Output, StreamTarget, WavOutputFormat, WebMOutputFormat, type StreamTargetChunk,
 } from 'mediabunny'
+import { t } from '../../i18n/index.ts'
 import { cropRect, isEdited, isFullCrop, turnedSize } from '../image-convert/edit.ts'
 import {
   audioBitrate, clampSettings, isVideoTarget, outputDims, TARGETS, videoBitrate, type MediaInfo, type MediaSettings, type Target,
@@ -23,8 +24,8 @@ export async function probeMedia(file: File): Promise<MediaInfo> {
   const input = open(file)
   try {
     let v, a, duration
-    try { [v, a, duration] = await Promise.all([input.getPrimaryVideoTrack(), input.getPrimaryAudioTrack(), input.computeDuration()]) } catch { throw new MediaError('unreadable', "We couldn't read this file. It may be damaged, or not a video or sound file.") }
-    if (!v && !a) throw new MediaError('no-picture', 'There is no picture or sound in this file.')
+    try { [v, a, duration] = await Promise.all([input.getPrimaryVideoTrack(), input.getPrimaryAudioTrack(), input.computeDuration()]) } catch { throw new MediaError('unreadable', t("We couldn't read this file. It may be damaged, or not a video or sound file.")) }
+    if (!v && !a) throw new MediaError('no-picture', t('There is no picture or sound in this file.'))
     const info: MediaInfo = { duration, sourceBitrate: duration > 0 ? (file.size * 8) / duration : undefined }
     if (v) {
       let fps = 30
@@ -57,7 +58,7 @@ export async function convertMedia(file: File, wanted: MediaSettings, info: Medi
   const s = clampSettings(wanted, info)
   const target: Target = s.target
   const video = isVideoTarget(target)
-  if (!video && !info.audio) throw new MediaError('no-sound', 'There is no sound in this video, so there is nothing to take out of it.')
+  if (!video && !info.audio) throw new MediaError('no-sound', t('There is no sound in this video, so there is nothing to take out of it.'))
 
   const input = open(file)
   let writable: FileSystemWritableFileStream | undefined
@@ -101,11 +102,11 @@ export async function convertMedia(file: File, wanted: MediaSettings, info: Medi
     }
 
     let c: Conversion
-    try { c = await Conversion.init(opts) } catch { throw new MediaError('cannot-encode', `This browser can't make ${TARGETS[target].label} files.`) }
+    try { c = await Conversion.init(opts) } catch { throw new MediaError('cannot-encode', t("This browser can't make this kind of file.")) }
     if (!c.isValid) {
       const why = c.discardedTracks.map((d) => d.reason)
-      if (why.includes('undecodable_source_codec')) throw new MediaError('cannot-decode', "Your browser can't play this kind of file, so it can't convert it. Try Chrome, Edge or Safari, or a different file.")
-      throw new MediaError('cannot-encode', `This browser can't make ${TARGETS[target].label} files from this one.`)
+      if (why.includes('undecodable_source_codec')) throw new MediaError('cannot-decode', t("Your browser can't play this kind of file, so it can't convert it. Try Chrome, Edge or Safari, or a different file."))
+      throw new MediaError('cannot-encode', t("This browser can't make this kind of file from this one."))
     }
     if (onProgress) c.onProgress = (p) => onProgress(Math.min(1, Math.max(0, p)))
     try { await c.execute() } catch (e) {
@@ -122,6 +123,6 @@ export async function convertMedia(file: File, wanted: MediaSettings, info: Medi
   } catch (e) {
     try { await writable?.abort() } catch { /* nothing was kept */ }
     if (e instanceof MediaError) throw e
-    throw new MediaError('failed', e instanceof Error && e.message ? e.message : 'Something went wrong while converting.')
+    throw new MediaError('failed', e instanceof Error && e.message ? e.message : t('Something went wrong while converting.'))
   } finally { input.dispose() }
 }

@@ -4,6 +4,7 @@ import { BlobSource, CanvasSink, Input, MATROSKA, MP4, QTFF, WEBM } from 'mediab
 import { encodeGif } from './encode.ts'
 import { cropRect, isFullCrop, turnedSize } from '../image-convert/edit.ts'
 import { clampSettings, frameTimes, outputSize, sourceSize, TOLERANCE, type GifSettings } from './settings.ts'
+import { t } from '../../i18n/index.ts'
 
 export class VideoError extends Error {
   code: 'no-video' | 'cannot-decode' | 'unreadable' | 'cancelled'
@@ -15,9 +16,9 @@ export interface VideoInfo { duration: number; width: number; height: number; fp
 async function open(file: File) {
   const input = new Input({ source: new BlobSource(file), formats: [MP4, QTFF, WEBM, MATROSKA] })
   let track
-  try { track = await input.getPrimaryVideoTrack() } catch { throw new VideoError('unreadable', "We couldn't read this video. The file may be damaged.") }
-  if (!track) throw new VideoError('no-video', 'There is no picture in this file.')
-  if (!(await track.canDecode())) throw new VideoError('cannot-decode', "Your browser can't play this kind of video, so it can't make a GIF from it. Try Chrome, Edge or Safari, or a different file.")
+  try { track = await input.getPrimaryVideoTrack() } catch { throw new VideoError('unreadable', t("We couldn't read this video. The file may be damaged.")) }
+  if (!track) throw new VideoError('no-video', t('There is no picture in this file.'))
+  if (!(await track.canDecode())) throw new VideoError('cannot-decode', t("Your browser can't play this kind of video, so it can't make a GIF from it. Try Chrome, Edge or Safari, or a different file."))
   return { input, track }
 }
 
@@ -78,7 +79,7 @@ export async function renderGif(file: File, wanted: GifSettings, onProgress?: Pr
       frames: async function* (at) { for await (const f of sink.canvasesAtTimestamps(at.map((i) => times[i]))) { if (f) any = true; yield f ? pixels(f.canvas) : null } },
       onProgress, check: () => aborted(signal),
     })
-    if (!any) throw new VideoError('unreadable', 'No picture could be read from this part of the video.')
+    if (!any) throw new VideoError('unreadable', t('No picture could be read from this part of the video.'))
     return { blob, width: w, height: h, frames, seconds: times.length / s.fps }
   } finally { input.dispose() }
 }

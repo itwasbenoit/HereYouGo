@@ -1,4 +1,5 @@
 // Everything we can tell the person about a file before converting it. Reads only; changes nothing.
+import { localeTag } from '../i18n/index.ts'
 import { inspectImage, type ImageFacts } from './inspect.ts'
 import { detectKind, detectText, type Kind } from './kinds.ts'
 
@@ -17,14 +18,15 @@ export interface FileMeta extends ImageFacts {
   raster?: File
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 /** EXIF "2026:06:12 18:42:11" -> "12 Jun 2026, 18:42". No timezone maths: show what the camera wrote. */
 export function formatTaken(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined
   const m = raw.match(/^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2})/)
   if (!m) return undefined
-  const mon = MONTHS[+m[2] - 1]
-  return mon ? `${+m[3]} ${mon} ${m[1]}, ${m[4]}:${m[5]}` : undefined
+  if (+m[2] < 1 || +m[2] > 12) return undefined
+  const tag = localeTag() === 'en' ? 'en-GB' : localeTag()
+  const date = new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])))
+  return `${date}, ${m[4]}:${m[5]}`
 }
 
 export async function readMeta(file: File): Promise<FileMeta> {

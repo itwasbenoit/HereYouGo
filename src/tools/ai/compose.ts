@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.ts'
 // Putting a cutout on a new background. Main thread (uses the canvas). Used for the live picture and for the saved file,
 // so what you see is what you get.
 
@@ -63,7 +64,7 @@ const MIME: Record<Out, string> = { png: 'image/png', jpeg: 'image/jpeg', webp: 
 /** Save a canvas as a file. Safari quietly makes a PNG when it cannot make a WebP: that is an error, not a mislabeled file. */
 export async function encode(c: OffscreenCanvas, to: Out, quality: number): Promise<Blob> {
   const blob = await c.convertToBlob({ type: MIME[to], quality })
-  if (blob.type !== MIME[to]) throw new Error(`Your browser can't make ${to === 'webp' ? 'WebP' : 'JPG'} files. Pick another format.`)
+  if (blob.type !== MIME[to]) throw new Error(t("Your browser can't make {format} files. Pick another format.", { format: to === 'webp' ? 'WebP' : 'JPG' }))
   return blob
 }
 

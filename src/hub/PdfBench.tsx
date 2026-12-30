@@ -12,7 +12,7 @@ import { cutsEvery, groupsFromCuts, loadPdf, mergeParts, pagesLabel, paperName, 
 import { canvasToBlob, drawPage, findImages, openPdf, pageSize, type Found, type PdfInfo } from '../tools/pdf/render.ts'
 import { formatTone, FormatPill, IconButton, Segmented, SizeChange, Slider } from '../ui/index.ts'
 import { Stat, Stats, StageFrame, ToolGroup } from '../ui/Stage.tsx'
-import { DownloadBar } from './DownloadBar.tsx'
+import { DownloadBar, dl } from './DownloadBar.tsx'
 import { FileBar } from './FileBar.tsx'
 import type { StageItem } from './Stage.tsx'
 import { BenchCrumb } from './BenchCrumb.tsx'
@@ -20,6 +20,7 @@ import { Step, Panel } from './Panel.tsx'
 import { QUALITY_MARKS } from './Fields.tsx'
 import { CanvasView, PageThumb } from './PdfPages.tsx'
 import { moved, useReorder } from './reorder.ts'
+import { t } from '../i18n/index.ts'
 
 export interface PdfSource { id: string; file: File; meta: FileMeta }
 type Info = { status: 'loading' } | { status: 'ready'; info: PdfInfo } | { status: 'error'; message: string }
@@ -165,7 +166,7 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
 
   // ---- making the file ------------------------------------------------------------------------------------------------
   const bytesOf = async (f: File) => new Uint8Array(await f.arrayBuffer())
-  const finish = (name: string, blob: Blob, extra = '') => { download(blob, name); setSaid(`${name} saved${extra}`); }
+  const finish = (name: string, blob: Blob, extra = '') => { download(blob, name); setSaid(t('{name} saved', { name }) + extra); }
   /** Pages to save as pictures: the ones selected on the stage, or all of them when none are. */
   const jpgRefs = (id: string, n: number): PageRef[] => { const all = pagesOf(id, n); const on = [...new Set(marked)].filter((k) => k < all.length).sort((a, b) => a - b); return on.length ? on.map((k) => all[k]) : all }
   /** The chosen pages (turned, in order) as pictures: a zip, or one file for one page. */
@@ -174,12 +175,12 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
     const c = document.createElement('canvas')
     const ext = picOut === 'png' ? 'png' : 'jpg'
     for (let k = 0; k < refs.length; k++) {
-      setBusy(`Page ${k + 1} of ${refs.length}…`)
+      setBusy(t('Page {n} of {total}…', { n: k + 1, total: refs.length }))
       await drawPage(info.doc, refs[k].page + 1, c, { scale: dpi / 72, turn: refs[k].turn })
       files.push({ name: refs.length === 1 ? `${base(src.file.name)}.${ext}` : `${base(src.file.name)}-page-${pad(refs[k].page + 1, info.numPages)}.${ext}`, blob: await canvasToBlob(c, MIME[picOut], picQuality) })
     }
     if (files.length === 1) finish(files[0].name, files[0].blob)
-    else finish(`${base(src.file.name)} (${picOut === 'png' ? 'PNG' : 'JPG'} pages).zip`, await zipFiles(files), ` · ${files.length} pictures`)
+    else finish(`${base(src.file.name)} (${picOut === 'png' ? 'PNG' : 'JPG'} pages).zip`, await zipFiles(files), ' · ' + t('{n, plural, one {# picture} other {# pictures}}', { n: files.length }))
   }
   /** The PDF as it will be saved: joined or edited, then squeezed if Quality is below 100%. */
   const buildPdf = async (cancelled?: () => boolean): Promise<Uint8Array> => {
@@ -202,13 +203,13 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
     if (!buildKey || !squeezing || (act === 'pages' && !ready)) return
     const token = ++builtRun.current
     setBuilt((x) => ({ key: buildKey, status: 'working', bytes: x?.bytes }))
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       buildRef.current(() => builtRun.current !== token).then(
         (bytes) => { if (builtRun.current === token) setBuilt({ key: buildKey, status: 'done', bytes }) },
         (e: Error) => { if (builtRun.current === token) setBuilt({ key: buildKey, status: 'error', message: e.message }) },
       )
     }, 350)
-    return () => window.clearTimeout(t)
+    return () => window.clearTimeout(timer)
   }, [buildKey, squeezing, act, ready])
   const fresh = built?.key === buildKey && built.status === 'done' ? built.bytes : undefined
   const shrinking = squeezing && !!buildKey && built?.status !== 'error' && !fresh
@@ -217,7 +218,7 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
     setError(''); setSaid('')
     try {
       if (act === 'merge' || act === 'pages') {
-        setBusy(squeezing ? 'Shrinking…' : act === 'merge' ? 'Joining…' : 'Saving…')
+        setBusy(squeezing ? t('Shrinking…') : act === 'merge' ? t('Joining…') : t('Saving…'))
         const out = fresh ?? await buildPdf()
         const edited = act === 'pages' && !!sel && !!edits[sel.id]
         const name = act === 'merge' ? (sources.length === 1 ? `${base(sources[0].file.name)}` : pdfs.length ? 'merged' : 'images') : base(sel!.file.name)
@@ -225,7 +226,7 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
       } else if (act === 'split' && sel && pagesAsPictures && ready) {
         await renderPictures(ready, sel, groups[0]?.map((page) => ({ page, turn: 0 as Turn })) ?? [])
       } else if (act === 'split' && sel) {
-        setBusy('Splitting…')
+        setBusy(t('Splitting…'))
         const src = await loadPdf(await bytesOf(sel.file))
         const files: { name: string; blob: Blob }[] = []
         for (const g of groups) {
@@ -233,7 +234,7 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
           files.push({ name: `${base(sel.file.name)} (${g.length > 1 ? 'pages ' : 'page '}${pagesLabel(g)}).pdf`, blob: new Blob([out as BlobPart], { type: 'application/pdf' }) })
         }
         if (files.length === 1) finish(files[0].name, files[0].blob)
-        else finish(`${base(sel.file.name)} (split).zip`, await zipFiles(files), ` · ${files.length} files`)
+        else finish(`${base(sel.file.name)} (split).zip`, await zipFiles(files), ' · ' + t('{n, plural, one {# file} other {# files}}', { n: files.length }))
       } else if (act === 'jpg' && sel && ready) {
         await renderPictures(ready, sel, jpgRefs(sel.id, ready.numPages))
       } else if (act === 'images' && sel) {
@@ -241,15 +242,15 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
         const ext = picOut === 'png' ? 'png' : 'jpg'
         const files: { name: string; blob: Blob }[] = []
         for (let i = 0; i < items.length; i++) {
-          setBusy(`Picture ${i + 1} of ${items.length}…`)
+          setBusy(t('Picture {n} of {total}…', { n: i + 1, total: items.length }))
           let c = items[i].canvas
           if (picOut === 'jpeg') { c = document.createElement('canvas'); c.width = items[i].width; c.height = items[i].height; const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(items[i].canvas, 0, 0) }
           files.push({ name: `${base(sel.file.name)}-image-${pad(i + 1, items.length)}.${ext}`, blob: await canvasToBlob(c, MIME[picOut], picQuality) })
         }
         if (files.length === 1) finish(files[0].name, files[0].blob)
-        else finish(`${base(sel.file.name)} (pictures).zip`, await zipFiles(files), ` · ${files.length} pictures`)
+        else finish(`${base(sel.file.name)} (pictures).zip`, await zipFiles(files), ' · ' + t('{n, plural, one {# picture} other {# pictures}}', { n: files.length }))
       }
-    } catch (e) { setError((e as Error).message || 'Something went wrong. Try again.') }
+    } catch (e) { setError((e as Error).message || t('Something went wrong. Try again.')) }
     setBusy('')
   }
 
@@ -257,29 +258,29 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
   const f = sel && found[sel.id]
   const picked = f ? f.items.filter((x) => !skip.has(`${sel!.id}:${x.id}`)).length : 0
   const locked = infoOf(sel?.id)?.status === 'error'
-  let cta = 'Download', can = true
-  if (act === 'merge') { cta = pdfs.length ? 'Download one PDF' : 'Download PDF'; can = sources.length > 0 }
-  else if (act === 'pages') { const n = ready ? pagesOf(sel!.id, ready.numPages).length : 0; cta = n === total ? 'Download PDF' : `Download ${n} ${n === 1 ? 'page' : 'pages'}`; can = !!ready && n > 0 }
+  let cta = dl('Download'), can = true
+  if (act === 'merge') { cta = pdfs.length ? dl('Download one PDF') : dl('Download PDF'); can = sources.length > 0 }
+  else if (act === 'pages') { const n = ready ? pagesOf(sel!.id, ready.numPages).length : 0; cta = n === total ? dl('Download PDF') : dl('Download {n, plural, one {# page} other {# pages}}', { n }); can = !!ready && n > 0 }
   else if (act === 'split') {
     can = groups.length > 0
-    cta = !can ? (splitMode === 'cuts' ? 'Click between pages to cut' : 'Pick the pages to keep') : splitMode === 'pick' ? (pagesAsPictures ? `Download ${picks.size} ${picks.size === 1 ? (picOut === 'png' ? 'PNG' : 'JPG') : 'pictures (.zip)'}` : `Download ${picks.size} ${picks.size === 1 ? 'page' : 'pages'}`) : `Download ${groups.length} files (.zip)`
+    cta = !can ? (splitMode === 'cuts' ? t('Click between pages to cut') : t('Pick the pages to keep')) : splitMode === 'pick' ? (pagesAsPictures ? (picks.size === 1 ? dl('Download {format}', { format: picOut === 'png' ? 'PNG' : 'JPG' }) : dl('Download {n} pictures (.zip)', { n: picks.size })) : dl('Download {n, plural, one {# page} other {# pages}}', { n: picks.size })) : dl('Download {n} files (.zip)', { n: groups.length })
   }
-  else if (act === 'jpg') { const n = ready ? jpgRefs(sel!.id, ready.numPages).length : 0; cta = n > 1 ? `Download ${n} pictures (.zip)` : `Download ${picOut === 'png' ? 'PNG' : 'JPG'}`; can = !!ready && n > 0 }
-  else if (act === 'images') { cta = picked > 1 ? `Download ${picked} pictures (.zip)` : 'Download picture'; can = picked > 0 }
+  else if (act === 'jpg') { const n = ready ? jpgRefs(sel!.id, ready.numPages).length : 0; cta = n > 1 ? dl('Download {n} pictures (.zip)', { n }) : dl('Download {format}', { format: picOut === 'png' ? 'PNG' : 'JPG' }); can = !!ready && n > 0 }
+  else if (act === 'images') { cta = picked > 1 ? dl('Download {n} pictures (.zip)', { n: picked }) : dl('Download picture'); can = picked > 0 }
   const needsOne = act !== 'merge'
   const stageStats = act === 'merge'
     ? (() => { const all = pdfs.map((p) => infoOf(p.id)); const pages = all.every((x) => x?.status === 'ready') ? all.reduce((n, x) => n + (x as { info: PdfInfo }).info.numPages, 0) + pics : undefined
-      return <Stats id="merge"><Stat label="Files"><b>{sources.length}</b><small>{sources.length === 1 ? 'file' : 'files'}</small></Stat>{pages !== undefined && <Stat label="Pages"><b>{pages}</b><small>{pages === 1 ? 'page' : 'pages'} in all</small></Stat>}<Stat label="File size">{fresh ? <SizeChange before={sources.reduce((n, x) => n + x.file.size, 0)} after={fresh.length} /> : <SizeChange before={sources.reduce((n, x) => n + x.file.size, 0)} />}{shrinking && <span className="spin" role="status" aria-label="Shrinking" />}</Stat></Stats> })()
-    : sel && <Stats id={sel.id}>{ready && <Stat label="Pages"><b>{ready.numPages} {ready.numPages === 1 ? 'page' : 'pages'}</b>{paper[sel.id] && <small>{paper[sel.id]}</small>}</Stat>}<Stat label="File size">{fresh && act === 'pages' && fresh.length < sel.file.size ? <SizeChange before={sel.file.size} after={fresh.length} /> : <SizeChange before={sel.file.size} />}{shrinking && <span className="spin" role="status" aria-label="Shrinking" />}</Stat></Stats>
-  const stageTitle = act === 'merge' ? (sources.length === 1 ? sources[0].file.name : 'Your files, in order') : sel?.file.name ?? 'Your PDF'
+      return <Stats id="merge"><Stat label={t('Files')}><b>{sources.length}</b><small>{t('{n, plural, one {file} other {files}}', { n: sources.length })}</small></Stat>{pages !== undefined && <Stat label={t('Pages')}><b>{pages}</b><small>{t('{n, plural, one {page} other {pages}} in all', { n: pages })}</small></Stat>}<Stat label={t('File size')}>{fresh ? <SizeChange before={sources.reduce((n, x) => n + x.file.size, 0)} after={fresh.length} /> : <SizeChange before={sources.reduce((n, x) => n + x.file.size, 0)} />}{shrinking && <span className="spin" role="status" aria-label={t('Shrinking')} />}</Stat></Stats> })()
+    : sel && <Stats id={sel.id}>{ready && <Stat label={t('Pages')}><b>{ready.numPages} {ready.numPages === 1 ? 'page' : 'pages'}</b>{paper[sel.id] && <small>{paper[sel.id]}</small>}</Stat>}<Stat label={t('File size')}>{fresh && act === 'pages' && fresh.length < sel.file.size ? <SizeChange before={sel.file.size} after={fresh.length} /> : <SizeChange before={sel.file.size} />}{shrinking && <span className="spin" role="status" aria-label={t('Shrinking')} />}</Stat></Stats>
+  const stageTitle = act === 'merge' ? (sources.length === 1 ? sources[0].file.name : t('Your files, in order')) : sel?.file.name ?? t('Your PDF')
   const switcher = pdfs.length > 0 && (
-    <div className="seg" role="group" aria-label="View">
-      {([['pages', multi ? 'Join' : single ? 'Page' : 'Pages'], ...(canSplit ? [['split', 'Split']] : []), ['pictures', 'Pictures']] as [View, string][]).map(([k, label]) => (
+    <div className="seg" role="group" aria-label={t('View')}>
+      {([['pages', multi ? t('Join') : single ? t('Page') : t('Pages')], ...(canSplit ? [['split', t('Split')]] : []), ['pictures', t('Pictures')]] as [View, string][]).map(([k, label]) => (
         <button key={k} type="button" aria-pressed={v === k} onClick={() => { setView(k); setSaid(''); setError('') }}>{label}</button>
       ))}
     </div>
   )
-  const stripItems = sources.map((s): StageItem => { const inf = infoOf(s.id); return { id: s.id, name: s.file.name, size: s.file.size, meta: s.meta, preview: thumbs[s.id] ? ({ url: thumbs[s.id] } as StageItem['preview']) : undefined, status: 'idle', note: inf?.status === 'ready' ? `${inf.info.numPages} ${inf.info.numPages === 1 ? 'page' : 'pages'}` : undefined } })
+  const stripItems = sources.map((s): StageItem => { const inf = infoOf(s.id); return { id: s.id, name: s.file.name, size: s.file.size, meta: s.meta, preview: thumbs[s.id] ? ({ url: thumbs[s.id] } as StageItem['preview']) : undefined, status: 'idle', note: inf?.status === 'ready' ? t('{n, plural, one {# page} other {# pages}}', { n: inf.info.numPages }) : undefined } })
   const barProps = {
     // Joining lists its own files on the stage, so there is nothing to switch between.
     items: act === 'merge' ? [] : stripItems, selected: needsOne ? sel?.id ?? '' : '',
@@ -289,11 +290,11 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
     </>,
   }
   const one = (_title: string, body: React.ReactNode) => <StageFrame top={<FileBar {...barProps} title={stageTitle} stats={stageStats} aside={switcher || undefined} />}>{body}</StageFrame>
-  const wait = <p className="loading"><span className="spin" aria-hidden="true" /> Reading your PDF…</p>
+  const wait = <p className="loading"><span className="spin" aria-hidden="true" /> {t('Reading your PDF…')}</p>
 
   let stage: React.ReactNode
   if (act === 'merge') {
-    stage = one(sources.length === 1 ? 'Your file' : 'Your files, in order', (
+    stage = one(sources.length === 1 ? t('Your file') : t('Your files, in order'), (
       <ol className="merge-list">
         {ordered.map((s, i) => {
           const inf = infoOf(s.id)
@@ -303,11 +304,11 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
               <span className="merge-thumb">
                 {inf?.status === 'ready' ? <PageThumb info={inf.info} n={1} width={90} /> : s.meta.kind.family === 'image' ? <PicThumb file={s.file} format={s.meta.kind.format} /> : <span className="spin" aria-hidden="true" />}
               </span>
-              <span className="merge-text"><b title={s.file.name}>{s.file.name}</b><small><FormatPill format={s.meta.kind.format} size="sm" /> {inf?.status === 'ready' ? `${inf.info.numPages} ${inf.info.numPages === 1 ? 'page' : 'pages'}` : inf?.status === 'error' ? inf.message : s.meta.kind.family === 'image' ? '1 page' : ''}</small></span>
+              <span className="merge-text"><b title={s.file.name}>{s.file.name}</b><small><FormatPill format={s.meta.kind.format} size="sm" /> {inf?.status === 'ready' ? t('{n, plural, one {# page} other {# pages}}', { n: inf.info.numPages }) : inf?.status === 'error' ? inf.message : s.meta.kind.family === 'image' ? t('{n, plural, one {# page} other {# pages}}', { n: 1 }) : ''}</small></span>
               <span className="merge-act">
-                {i > 0 && <IconButton label={`Move ${s.file.name} up`} onClick={() => setOrder(moved(ordered.map((x) => x.id), i, i - 1))}>↑</IconButton>}
-                {i < ordered.length - 1 && <IconButton label={`Move ${s.file.name} down`} onClick={() => setOrder(moved(ordered.map((x) => x.id), i, i + 1))}>↓</IconButton>}
-                <IconButton label={`Remove ${s.file.name}`} onClick={() => onRemove(s.id)}>×</IconButton>
+                {i > 0 && <IconButton label={t('Move {name} up', { name: s.file.name })} onClick={() => setOrder(moved(ordered.map((x) => x.id), i, i - 1))}>↑</IconButton>}
+                {i < ordered.length - 1 && <IconButton label={t('Move {name} down', { name: s.file.name })} onClick={() => setOrder(moved(ordered.map((x) => x.id), i, i + 1))}>↓</IconButton>}
+                <IconButton label={t('Remove {name}', { name: s.file.name })} onClick={() => onRemove(s.id)}>×</IconButton>
               </span>
             </li>
           )
@@ -315,8 +316,8 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
       </ol>
     ))
   } else if (!sel) stage = null
-  else if (locked) stage = one('This PDF can’t be opened', <p className="warn-note">{(selInfo as { message: string }).message}</p>)
-  else if (!ready) stage = one('Your pages', wait)
+  else if (locked) stage = one(t('This PDF can’t be opened'), <p className="warn-note">{(selInfo as { message: string }).message}</p>)
+  else if (!ready) stage = one(t('Your pages'), wait)
   else if (act === 'pages' || act === 'jpg') {
     const refs = pagesOf(sel.id, ready.numPages)
     const set = (next: PageRef[], keep: number[]) => { setEdits((e) => ({ ...e, [sel.id]: next })); setMarked(keep) }
@@ -326,25 +327,25 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
     const turn = (by: 90 | -90) => set(refs.map((x, k) => (on.includes(k) ? { ...x, turn: addTurn(x.turn, by) } : x)), on)
     const changed = !!edits[sel.id]
     const tools = [
-      { label: 'Left', title: 'Turn left', icon: 'left' as const, disabled: !on.length, onClick: () => turn(-90) },
-      { label: 'Right', title: 'Turn right', icon: 'right' as const, disabled: !on.length, onClick: () => turn(90) },
+      { label: t('Left'), title: t('Turn left'), icon: 'left' as const, disabled: !on.length, onClick: () => turn(-90) },
+      { label: t('Right'), title: t('Turn right'), icon: 'right' as const, disabled: !on.length, onClick: () => turn(90) },
       ...(single ? [] : [
-        { label: 'Move left', iconOnly: true, title: 'Move left', icon: 'earlier' as const, disabled: one1 === null || one1 === 0, onClick: () => { if (one1 !== null) set(moved(refs, one1, one1 - 1), [one1 - 1]) } },
-        { label: 'Move right', iconOnly: true, title: 'Move right', icon: 'later' as const, disabled: one1 === null || one1 === refs.length - 1, onClick: () => { if (one1 !== null) set(moved(refs, one1, one1 + 1), [one1 + 1]) } },
-        { label: 'Delete', title: on.length > 1 ? 'Delete these pages' : 'Delete this page', icon: 'trash' as const, disabled: !on.length, onClick: () => set(refs.filter((_, k) => !on.includes(k)), []) },
+        { label: t('Move left'), iconOnly: true, title: t('Move left'), icon: 'earlier' as const, disabled: one1 === null || one1 === 0, onClick: () => { if (one1 !== null) set(moved(refs, one1, one1 - 1), [one1 - 1]) } },
+        { label: t('Move right'), iconOnly: true, title: t('Move right'), icon: 'later' as const, disabled: one1 === null || one1 === refs.length - 1, onClick: () => { if (one1 !== null) set(moved(refs, one1, one1 + 1), [one1 + 1]) } },
+        { label: t('Delete'), title: on.length > 1 ? t('Delete these pages') : t('Delete this page'), icon: 'trash' as const, disabled: !on.length, onClick: () => set(refs.filter((_, k) => !on.includes(k)), []) },
       ]),
-      { label: 'Reset', title: 'Undo all changes', icon: 'reset' as const, disabled: !changed, onClick: () => { setEdits((e) => { const n = { ...e }; delete n[sel.id]; return n }); setMarked([]) } },
+      { label: t('Reset'), title: t('Undo all changes'), icon: 'reset' as const, disabled: !changed, onClick: () => { setEdits((e) => { const n = { ...e }; delete n[sel.id]; return n }); setMarked([]) } },
     ]
     stage = one('', (<>
       {single ? (
         <div className="canvas"><PageThumb info={ready} n={1} turn={r?.turn ?? 0} width={900} /></div>
-      ) : refs.length === 0 ? <p className="warn-note">Every page is deleted. Press Reset to put them back.</p> : (
+      ) : refs.length === 0 ? <p className="warn-note">{t('Every page is deleted. Press Reset to put them back.')}</p> : (
         <ol className="pgrid" style={gridStyle}>
           {refs.map((x, i) => (
             <li key={x.page} className={`pg sel${on.includes(i) ? ' on' : ''}${drag.over === i ? ' over' : ''}`} {...drag.item(i)}>
-              <button type="button" aria-pressed={on.includes(i)} aria-label={`Page ${i + 1}${x.turn ? `, turned ${x.turn} degrees` : ''}`} onClick={(e) => setMarked(clickPick(i, e, on))}>
+              <button type="button" aria-pressed={on.includes(i)} aria-label={x.turn ? t('Page {n}, turned {deg} degrees', { n: i + 1, deg: x.turn }) : t('Page {n}', { n: i + 1 })} onClick={(e) => setMarked(clickPick(i, e, on))}>
                 <PageThumb info={ready} n={x.page + 1} turn={x.turn} width={pw} boxed />
-                <span className="pg-bar"><b className="tnum">{i + 1}</b>{x.turn ? <i className="pg-part">Turned</i> : null}</span>
+                <span className="pg-bar"><b className="tnum">{i + 1}</b>{x.turn ? <i className="pg-part">{t('Turned')}</i> : null}</span>
               </button>
             </li>
           ))}
@@ -352,28 +353,28 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
       )}
       <div className="crop-tools pg-tools">
         {single ? <span /> : (
-          <span className="pg-count tnum">{on.length ? `${on.length} selected` : `${refs.length} pages`}
-            {on.length < refs.length && <button type="button" className="link" onClick={() => setMarked(refs.map((_, k) => k))}>Select all</button>}
-            {on.length > 0 && <button type="button" className="link" onClick={() => setMarked([])}>Clear</button>}
+          <span className="pg-count tnum">{on.length ? t('{n} selected', { n: on.length }) : t('{n, plural, one {# page} other {# pages}}', { n: refs.length })}
+            {on.length < refs.length && <button type="button" className="link" onClick={() => setMarked(refs.map((_, k) => k))}>{t('Select all')}</button>}
+            {on.length > 0 && <button type="button" className="link" onClick={() => setMarked([])}>{t('Clear')}</button>}
           </span>
         )}
-        <ToolGroup label="Page tools" tools={tools} />
+        <ToolGroup label={t('Page tools')} tools={tools} />
       </div>
     </>))
   } else if (act === 'split') {
-    stage = one(splitMode === 'cuts' ? 'Where to cut' : 'Pick the pages to keep', (<>
+    stage = one(splitMode === 'cuts' ? t('Where to cut') : t('Pick the pages to keep'), (<>
       <ol className="pgrid" style={gridStyle}>
         {Array.from({ length: total }, (_, p) => {
           const part = partOf.get(p), on = picks.has(p)
           return splitMode === 'cuts' ? (
             <li key={p} className={`pg ro${part === undefined ? '' : ' part'}`} style={part === undefined ? undefined : tone(part)}>
               <PageThumb info={ready} n={p + 1} width={pw} boxed />
-              <span className="pg-bar"><b className="tnum">{p + 1}</b>{part !== undefined && <i className="pg-part">Part {part + 1}</i>}</span>
-              {p < total - 1 && <button type="button" className={`cut${cuts.has(p) ? ' on' : ''}`} aria-pressed={cuts.has(p)} aria-label={`Cut between page ${p + 1} and ${p + 2}`} title="Cut here" onClick={() => setCuts(toggle(cuts, p))}><i aria-hidden="true">✂</i></button>}
+              <span className="pg-bar"><b className="tnum">{p + 1}</b>{part !== undefined && <i className="pg-part">{t('Part {n}', { n: part + 1 })}</i>}</span>
+              {p < total - 1 && <button type="button" className={`cut${cuts.has(p) ? ' on' : ''}`} aria-pressed={cuts.has(p)} aria-label={t('Cut between page {a} and {b}', { a: p + 1, b: p + 2 })} title={t('Cut here')} onClick={() => setCuts(toggle(cuts, p))}><i aria-hidden="true">✂</i></button>}
             </li>
           ) : (
             <li key={p} className={`pg pick${on ? ' on' : ''}`}>
-              <button type="button" aria-pressed={on} aria-label={`Page ${p + 1}`} onClick={(e) => setPicks(clickPick(p, e, [...picks], true))}>
+              <button type="button" aria-pressed={on} aria-label={t('Page {n}', { n: p + 1 })} onClick={(e) => setPicks(clickPick(p, e, [...picks], true))}>
                 <PageThumb info={ready} n={p + 1} width={pw} boxed />
                 <span className="pg-bar"><b className="tnum">{p + 1}</b></span>
                 <span className="tick" aria-hidden="true">{on ? '✓' : ''}</span>
@@ -385,17 +386,17 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
     </>))
   } else {
     const items = f?.items ?? []
-    stage = one('Pictures inside this PDF', (<>
-      {f && !f.done && <p className="loading"><span className="spin" aria-hidden="true" /> Looking at page {f.page} of {ready.numPages}…</p>}
-      {f?.done && items.length === 0 && <p className="warn-note">No pictures found. This PDF may only have text and drawings. “JPG” saves its pages as pictures instead.</p>}
+    stage = one(t('Pictures inside this PDF'), (<>
+      {f && !f.done && <p className="loading"><span className="spin" aria-hidden="true" /> {t('Looking at page {n} of {total}…', { n: f.page, total: ready.numPages })}</p>}
+      {f?.done && items.length === 0 && <p className="warn-note">{t('No pictures found. This PDF may only have text and drawings. “JPG” saves its pages as pictures instead.')}</p>}
       <ul className="found">
         {items.map((it) => {
           const key = `${sel.id}:${it.id}`, on = !skip.has(key)
           return (
             <li key={it.id} className={on ? 'on' : ''}>
-              <button type="button" aria-pressed={on} aria-label={`Picture from page ${it.page}, ${it.width} by ${it.height}`} onClick={() => setSkip((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n })}>
+              <button type="button" aria-pressed={on} aria-label={t('Picture from page {page}, {w} by {h}', { page: it.page, w: it.width, h: it.height })} onClick={() => setSkip((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n })}>
                 <CanvasView canvas={it.canvas} />
-                <small>Page {it.page} · {it.width} × {it.height}</small>
+                <small>{t('Page {n}', { n: it.page })} · {it.width} × {it.height}</small>
                 <span className="tick" aria-hidden="true">{on ? '✓' : ''}</span>
               </button>
             </li>
@@ -412,13 +413,13 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
       <div className="bench-grid">
         <div className="stage-col">
           {stage}
-          <DownloadBar summary={busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{busy}</span> : said || (act === 'merge' ? `${sources.length} ${sources.length === 1 ? 'file' : 'files'}` : sel ? `${formatBytes(sel.file.size)}${ready ? ` · ${ready.numPages} ${ready.numPages === 1 ? 'page' : 'pages'}` : ''}` : '')} label={busy || cta} disabled={!can || !!busy || locked} onClick={make}
+          <DownloadBar summary={busy ? <span className="dl-wait"><span className="spin" aria-hidden="true" />{busy}</span> : said || (act === 'merge' ? t('{n, plural, one {# file} other {# files}}', { n: sources.length }) : sel ? `${formatBytes(sel.file.size)}${ready ? ` · ${t('{n, plural, one {# page} other {# pages}}', { n: ready.numPages })}` : ''}` : '')} label={busy || cta} disabled={!can || !!busy || locked} onClick={make}
             note={error ? <p className="warn-note" role="alert">{error}</p> : undefined} />
         </div>
         <Panel>
           {showFormat && (
-            <Step title="Format" hint={v === 'pictures' && f && f.items.length > 1 ? <button type="button" className="link" onClick={() => setSkip((s) => { const n = new Set(s); const all = f.items.every((x) => !n.has(`${sel!.id}:${x.id}`)); f.items.forEach((x) => (all ? n.add(`${sel!.id}:${x.id}`) : n.delete(`${sel!.id}:${x.id}`))); return n })}>{picked === f.items.length ? 'Select none' : 'Select all'}</button> : undefined}>
-              <Segmented label="Format" options={[
+            <Step title={t('Format')} hint={v === 'pictures' && f && f.items.length > 1 ? <button type="button" className="link" onClick={() => setSkip((s) => { const n = new Set(s); const all = f.items.every((x) => !n.has(`${sel!.id}:${x.id}`)); f.items.forEach((x) => (all ? n.add(`${sel!.id}:${x.id}`) : n.delete(`${sel!.id}:${x.id}`))); return n })}>{picked === f.items.length ? t('Select none') : t('Select all')}</button> : undefined}>
+              <Segmented label={t('Format')} options={[
                 ...(v === 'pictures' ? [] : [{ value: 'pdf' as Out, label: 'PDF', tone: formatTone('pdf') }]),
                 { value: 'jpeg' as Out, label: 'JPG', tone: formatTone('jpeg') },
                 { value: 'png' as Out, label: 'PNG', tone: formatTone('png') },
@@ -427,54 +428,54 @@ export function PdfBench({ sources, pool, initial, skipped, onAdd, onRemove }: {
           )}
 
           {(act === 'merge' && pics > 0) || splitting || pagesAsPictures || act === 'images' || act === 'pages' || act === 'merge' ? (
-            <Step title="Adjust">
+            <Step title={t('Adjust')}>
               <div className="adj">
                 {act === 'merge' && pics > 0 && (
-                  <div className="fld"><span className="fld-row"><span>Page size</span></span>
-                    <Segmented label="Page size" options={PAGE_FITS} value={fit} onChange={setFit} /></div>
+                  <div className="fld"><span className="fld-row"><span>{t('Page size')}</span></span>
+                    <Segmented label={t('Page size')} options={PAGE_FITS} value={fit} onChange={setFit} /></div>
                 )}
                 {splitting && (
-                  <div className="fld"><span className="fld-row"><span>Pages</span></span>
-                    <Segmented label="Pages" options={[{ value: 'cuts', label: 'Cut into parts' }, { value: 'pick', label: 'Pick pages' }]} value={how} onChange={setHow} /></div>
+                  <div className="fld"><span className="fld-row"><span>{t('Pages')}</span></span>
+                    <Segmented label={t('Pages')} options={[{ value: 'cuts', label: t('Cut into parts') }, { value: 'pick', label: t('Pick pages') }]} value={how} onChange={setHow} /></div>
                 )}
                 {splitting && splitMode === 'cuts' && (<>
-                  <div className="quick" role="group" aria-label="Shortcuts">
-                    <button type="button" onClick={() => setCuts(cutsEvery(1, total))}>Every page</button>
-                    {total > 3 && <button type="button" onClick={() => setCuts([Math.ceil(total / 2) - 1])}>In half</button>}
-                    {[2, 5, 10].filter((n) => total > n).map((n) => <button key={n} type="button" onClick={() => setCuts(cutsEvery(n, total))}>Every {n}</button>)}
-                    {cuts.size > 0 && <button type="button" className="quiet" onClick={() => setCuts([])}>Clear</button>}
+                  <div className="quick" role="group" aria-label={t('Shortcuts')}>
+                    <button type="button" onClick={() => setCuts(cutsEvery(1, total))}>{t('Every page')}</button>
+                    {total > 3 && <button type="button" onClick={() => setCuts([Math.ceil(total / 2) - 1])}>{t('In half')}</button>}
+                    {[2, 5, 10].filter((n) => total > n).map((n) => <button key={n} type="button" onClick={() => setCuts(cutsEvery(n, total))}>{t('Every {n}', { n })}</button>)}
+                    {cuts.size > 0 && <button type="button" className="quiet" onClick={() => setCuts([])}>{t('Clear')}</button>}
                   </div>
                   {groups.length > 0 && (
                     <ol className="parts">
-                      {groups.map((g, i) => <li key={i} style={tone(i)}><i className="dot" aria-hidden="true" /><b>Part {i + 1}</b><span>{g.length === 1 ? 'page' : 'pages'} {pagesLabel(g)}</span></li>)}
+                      {groups.map((g, i) => <li key={i} style={tone(i)}><i className="dot" aria-hidden="true" /><b>{t('Part {n}', { n: i + 1 })}</b><span>{t('{n, plural, one {page} other {pages}}', { n: g.length })} {pagesLabel(g)}</span></li>)}
                     </ol>
                   )}
                 </>)}
                 {splitting && splitMode === 'pick' && (<>
-                  <div className="quick" role="group" aria-label="Shortcuts">
-                    <button type="button" onClick={() => setPicks(Array.from({ length: total }, (_, i) => i))}>All</button>
-                    {total > 2 && <button type="button" onClick={() => setPicks(Array.from({ length: total }, (_, i) => i).filter((i) => i % 2 === 0))}>Odd</button>}
-                    {total > 2 && <button type="button" onClick={() => setPicks(Array.from({ length: total }, (_, i) => i).filter((i) => i % 2 === 1))}>Even</button>}
-                    {picks.size > 0 && <button type="button" className="quiet" onClick={() => setPicks([])}>None</button>}
+                  <div className="quick" role="group" aria-label={t('Shortcuts')}>
+                    <button type="button" onClick={() => setPicks(Array.from({ length: total }, (_, i) => i))}>{t('All')}</button>
+                    {total > 2 && <button type="button" onClick={() => setPicks(Array.from({ length: total }, (_, i) => i).filter((i) => i % 2 === 0))}>{t('Odd')}</button>}
+                    {total > 2 && <button type="button" onClick={() => setPicks(Array.from({ length: total }, (_, i) => i).filter((i) => i % 2 === 1))}>{t('Even')}</button>}
+                    {picks.size > 0 && <button type="button" className="quiet" onClick={() => setPicks([])}>{t('None')}</button>}
                   </div>
                   {total > 6 && (
-                    <label className="fld"><span className="fld-row"><span>Page numbers</span></span>
+                    <label className="fld"><span className="fld-row"><span>{t('Page numbers')}</span></span>
                       <input className="txt" value={typed} placeholder="1-3, 5, 8-" aria-invalid={!!typedErr} onChange={(e) => applyTyped(e.target.value)} />
                       {typedErr && <small className="err">{typedErr}</small>}</label>
                   )}
                 </>)}
                 {(act === 'pages' || act === 'merge') && (
-                  <div className="fld"><span className="fld-row"><span>Quality <b className="tnum">{quality >= 0.99 ? 'Original' : `${Math.round(quality * 100)}%`}</b></span>
+                  <div className="fld"><span className="fld-row"><span>{t('Quality')} <b className="tnum">{quality >= 0.99 ? t('Original') : `${Math.round(quality * 100)}%`}</b></span>
                   </span>
-                    <Slider value={quality} min={0.1} max={1} step={0.01} snap={0.02} marks={QUALITY_MARKS} label="Quality" valueText={`${Math.round(quality * 100)} percent`} onChange={setQuality} /></div>
+                    <Slider value={quality} min={0.1} max={1} step={0.01} snap={0.02} marks={QUALITY_MARKS} label={t('Quality')} valueText={t('{n} percent', { n: Math.round(quality * 100) })} onChange={setQuality} /></div>
                 )}
                 {(pagesAsPictures || act === 'images') && picOut === 'jpeg' && (
-                  <div className="fld"><span className="fld-row"><span>Quality <b className="tnum">{Math.round(picQuality * 100)}%</b></span></span>
-                    <Slider value={picQuality} min={0.1} max={1} step={0.01} snap={0.02} marks={QUALITY_MARKS} label="Quality" valueText={`${Math.round(picQuality * 100)} percent`} onChange={setPicQuality} /></div>
+                  <div className="fld"><span className="fld-row"><span>{t('Quality')} <b className="tnum">{Math.round(picQuality * 100)}%</b></span></span>
+                    <Slider value={picQuality} min={0.1} max={1} step={0.01} snap={0.02} marks={QUALITY_MARKS} label={t('Quality')} valueText={t('{n} percent', { n: Math.round(picQuality * 100) })} onChange={setPicQuality} /></div>
                 )}
                 {pagesAsPictures && (
-                  <div className="fld"><span className="fld-row"><span>Size <b className="tnum">{dpi} dpi</b></span></span>
-                    <Slider value={dpi} min={50} max={300} step={1} snap={6} marks={DPI_MARKS} label="Size" valueText={`${dpi} dots per inch`} onChange={setDpi} /></div>
+                  <div className="fld"><span className="fld-row"><span>{t('Size')} <b className="tnum">{t('{n} dpi', { n: dpi })}</b></span></span>
+                    <Slider value={dpi} min={50} max={300} step={1} snap={6} marks={DPI_MARKS} label={t('Size')} valueText={t('{n} dots per inch', { n: dpi })} onChange={setDpi} /></div>
                 )}
               </div>
             </Step>

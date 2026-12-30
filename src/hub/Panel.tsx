@@ -1,9 +1,10 @@
 import { useId, useState, type ReactNode } from 'react'
+import { t } from '../i18n/index.ts'
 
 /** The steps, in order: turn it into, adjust, download. */
 export function Panel({ title, sub, children }: { title?: string; sub?: string; children: ReactNode }) {
   return (
-    <aside className="panel" aria-label="What to do">
+    <aside className="panel" aria-label={t('What to do')}>
       {title && <div className="panel-head"><h2>{title}</h2>{sub && <p>{sub}</p>}</div>}
       {children}
     </aside>

@@ -4,6 +4,7 @@
 import type { Model } from './models.ts'
 import type { FromWorker, ToWorker } from './protocol.ts'
 import { fetchModel } from './store.ts'
+import { t } from '../../i18n/index.ts'
 
 export type Stage = 'download' | 'start' | 'work'
 export interface Run<T> { promise: Promise<T>; cancel: () => void }
@@ -36,7 +37,7 @@ export class AiClient {
         else if (m.kind === 'error') { if (m.code !== 'decode') this.end(); reject(Object.assign(new Error(m.message), { code: m.code })) }
         else if (m.kind === request.kind) resolve(m as Result<K>)
       }
-      w.onerror = (e) => { this.end(); reject(new Error(e.message || 'Something went wrong. Try again.')) }
+      w.onerror = (e) => { this.end(); reject(new Error(e.message || t('Something went wrong. Try again.'))) }
       if (fresh) w.postMessage({ kind: 'init', model: this.bytes! } satisfies ToWorker)
       else w.postMessage(request)
     })

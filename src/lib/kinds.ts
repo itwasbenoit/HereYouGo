@@ -1,5 +1,6 @@
 // What is this file? Decided from its first bytes, never from the extension or the MIME type
 // (iPhones often send HEIC with no type at all). Pure: runs in tests, in the page and in workers.
+import { t } from '../i18n/index.ts'
 import { sniff as sniffImage, type ImageFormat } from '../tools/image-convert/formats.ts'
 
 export type Family = 'image' | 'pdf' | 'video' | 'audio' | 'archive' | 'text' | 'unknown'
@@ -46,17 +47,18 @@ const NAMES: Record<string, string> = {
   mp4: 'MP4', mov: 'MOV', webm: 'WebM', mp3: 'MP3', m4a: 'M4A', wav: 'WAV', ogg: 'OGG', flac: 'FLAC',
   md: 'Markdown', txt: 'Text', zip: 'ZIP', rar: 'RAR', '7z': '7z', gz: 'GZ', bz2: 'BZ2', xz: 'XZ', zst: 'ZST', cab: 'CAB', tar: 'TAR', iso: 'ISO', unknown: 'Other',
 }
-export const formatName = (f: string) => NAMES[f] ?? f.toUpperCase()
+/** md, txt and unknown are words, not formats: those are translated */
+export const formatName = (f: string) => (f === 'md' ? t('Markdown') : f === 'txt' ? t('Text') : f === 'unknown' ? t('Other') : NAMES[f] ?? f.toUpperCase())
 
 /** "3 HEIC photos", "2 PNG images", "1 PDF", "2 MP4 videos" */
 export function groupLabel(k: Kind, n: number): string {
   const name = formatName(k.format)
-  const noun =
-    k.family === 'image' ? (k.format === 'heic' || k.format === 'jpeg' ? 'photo' : 'image')
-    : k.family === 'video' ? 'video' : k.family === 'audio' ? 'audio file' : k.family === 'archive' ? 'archive' : k.family === 'text' ? 'file'
-    : k.family === 'unknown' ? 'file' : ''
-  if (!noun) return `${n} ${name}`
-  return `${n} ${name} ${n === 1 ? noun : noun + 's'}`
+  if (k.family === 'image') return k.format === 'heic' || k.format === 'jpeg' ? t('{n, plural, one {# {name} photo} other {# {name} photos}}', { n, name }) : t('{n, plural, one {# {name} image} other {# {name} images}}', { n, name })
+  if (k.family === 'video') return t('{n, plural, one {# {name} video} other {# {name} videos}}', { n, name })
+  if (k.family === 'audio') return t('{n, plural, one {# {name} audio file} other {# {name} audio files}}', { n, name })
+  if (k.family === 'archive') return t('{n, plural, one {# {name} archive} other {# {name} archives}}', { n, name })
+  if (k.family === 'text' || k.family === 'unknown') return t('{n, plural, one {# {name} file} other {# {name} files}}', { n, name })
+  return `${n} ${name}`
 }
 
 const MARKDOWN_EXT = /\.(md|markdown|mdown|mkd)$/i

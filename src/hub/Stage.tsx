@@ -7,6 +7,7 @@ import { type Edit } from '../tools/image-convert/edit.ts'
 import { Facts, SizeChange, type Fact } from '../ui/index.ts'
 import { Stat, Stats, StageFrame } from '../ui/Stage.tsx'
 import { FileBar, type FileBarProps } from './FileBar.tsx'
+import { t } from '../i18n/index.ts'
 
 export interface StageItem {
   id: string; name: string; size: number; meta?: FileMeta
@@ -47,26 +48,26 @@ export function Stage({ item, view, onView, onEdit, bar, combined }: {
   // Extra details: only what the headline does not already say.
   const canCrop = !!item.dims && !!item.preview?.url && m?.kind.family === 'image'
   const extra: [string, string | undefined][] = [
-    ['Taken', m?.taken],
-    ['Camera', [m?.make, m?.model].filter(Boolean).join(' ') || undefined],
-    ['Location', m?.gps ? formatGps(m.gps) : undefined],
-    ['Colours', m?.colorProfile],
+    [t('Taken'), m?.taken],
+    [t('Camera'), [m?.make, m?.model].filter(Boolean).join(' ') || undefined],
+    [t('Location'), m?.gps ? formatGps(m.gps) : undefined],
+    [t('Colours'), m?.colorProfile],
   ]
   const facts: Fact[] = extra.flatMap(([label, value]) => (value ? [{ label, value }] : []))
 
   // The switch is there whenever there is something to switch between: a result, or a picture that can be cropped.
   const views = [
-    <button key="o" type="button" aria-pressed={view === 'original'} onClick={() => onView('original')}>Edit</button>,
-    <button key="n" type="button" aria-pressed={view === 'new'} onClick={() => onView('new')}>Result</button>,
+    <button key="o" type="button" aria-pressed={view === 'original'} onClick={() => onView('original')}>{t('Edit')}</button>,
+    <button key="n" type="button" aria-pressed={view === 'new'} onClick={() => onView('new')}>{t('Result')}</button>,
   ]
   const aside = combined?.node || (!combined && ((out && !out.same) || (touchFirst && canCrop))) ? (
-    <div className="seg" role="group" aria-label="View">{touchFirst ? views.reverse() : views}</div>
+    <div className="seg" role="group" aria-label={t('View')}>{touchFirst ? views.reverse() : views}</div>
   ) : undefined
   const stats = (
     <Stats id={showResult ? 'new' : 'old'}>
-      {m && <Stat label="Type"><b>{showResult ? `${kindWord(m)} → ${out!.name.split('.').pop()!.toUpperCase().replace('JPEG', 'JPG')}` : kindWord(m)}</b></Stat>}
-      {dims && <Stat label="Dimensions"><b>{dims[0]} × {dims[1]}</b>{resized && origDims && <small>was {origDims[0]} × {origDims[1]}</small>}</Stat>}
-      <Stat label="File size"><SizeChange before={showResult ? out!.size : item.size} /></Stat>
+      {m && <Stat label={t('Type')}><b>{showResult ? `${kindWord(m)} → ${out!.name.split('.').pop()!.toUpperCase().replace('JPEG', 'JPG')}` : kindWord(m)}</b></Stat>}
+      {dims && <Stat label={t('Dimensions')}><b>{dims[0]} × {dims[1]}</b>{resized && origDims && <small>{t('was {w} × {h}', { w: origDims[0], h: origDims[1] })}</small>}</Stat>}
+      <Stat label={t('File size')}><SizeChange before={showResult ? out!.size : item.size} /></Stat>
     </Stats>
   )
 
@@ -76,15 +77,15 @@ export function Stage({ item, view, onView, onEdit, bar, combined }: {
         <Cropper key={item.id} src={item.preview!.url} width={item.dims![0]} height={item.dims![1]} edit={item.edit} busy={item.status === 'working'} busyText={item.busy} onChange={onEdit} />
       ) : (
         <div className={`canvas${m?.alpha || (showResult && item.transparent) ? ' checker' : ''}`}>
-          {src ? <img src={src} alt={showResult ? `Converted ${out!.name}` : `Preview of ${item.name}`} />
+          {src ? <img src={src} alt={showResult ? t('Converted {name}', { name: out!.name }) : t('Preview of {name}', { name: item.name })} />
             : item.preview === null || (m && m.kind.family !== 'image')
-              ? <div className="nopreview"><b>{kindWord(m) || 'File'}</b><span>No preview for this kind of file</span></div>
-              : <div className="loading" role="status"><span className="spin" aria-hidden="true" />Opening your photo…</div>}
-          {item.status === 'working' && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />{item.busy ?? 'Converting…'}</div>}
+              ? <div className="nopreview"><b>{kindWord(m) || t('File')}</b><span>{t('No preview for this kind of file')}</span></div>
+              : <div className="loading" role="status"><span className="spin" aria-hidden="true" />{t('Opening your photo…')}</div>}
+          {item.status === 'working' && <div className="canvas-busy" role="status"><span className="spin" aria-hidden="true" />{item.busy ?? t('Converting…')}</div>}
         </div>
       )}
 
-      {!showCombined && <Facts items={facts} label="About this photo" />}
+      {!showCombined && <Facts items={facts} label={t('About this photo')} />}
     </StageFrame>
   )
 }

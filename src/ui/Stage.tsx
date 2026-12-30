@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
+import { t } from '../i18n/index.ts'
 
 /** The frame every media type shows its file in: `top` (the file bar) says what it is, then whatever the tool needs. */
-export function StageFrame({ top, children, label = 'Your file' }: { top: ReactNode; children: ReactNode; label?: string }) {
+export function StageFrame({ top, children, label = t('Your file') }: { top: ReactNode; children: ReactNode; label?: string }) {
   return (
     <section className="stage" aria-label={label}>
       {top}

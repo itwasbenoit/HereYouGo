@@ -1,6 +1,7 @@
 // Getting a model into memory: from Cache Storage when it is there, otherwise its parts from our own site, with progress.
 // Runs on the page (not in a worker). Every byte is checked against the pinned SHA-256.
 import { partSize, type Model } from './models.ts'
+import { t } from '../../i18n/index.ts'
 
 const CACHE = 'hereyougo-models-v1'
 
@@ -23,6 +24,8 @@ export async function isCached(m: Model): Promise<boolean> {
 
 async function forget(m: Model) { try { await (await cacheOf())?.delete(keyOf(m)) } catch { /* nothing to forget */ } }
 
+/** a failure with a message already fit for the person (anything else becomes the generic "check your connection") */
+class DownloadError extends Error {}
 const cancelled = () => Object.assign(new Error('Stopped.'), { code: 'cancelled' })
 
 /**
@@ -45,26 +48,25 @@ export async function fetchModel(m: Model, onProgress: (f: number) => void, sign
   try {
     for (let i = 0; i < m.parts.length; i++) {
       const res = await fetch(m.parts[i], { signal, credentials: 'omit' })
-      if (!res.ok || !res.body) throw new Error(`Could not get the ${m.label} (error ${res.status}). Try again in a moment.`)
+      if (!res.ok || !res.body) throw new DownloadError(t('Could not get the {label} (error {status}). Try again in a moment.', { label: t(m.label), status: res.status }))
       const start = got, want = partSize(m, i)
       const reader = res.body.getReader()
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
-        if (got + value.length > start + want) throw new Error('The download was not the file we expected.')
+        if (got + value.length > start + want) throw new DownloadError(t('The download was not the file we expected.'))
         out.set(value, got)
         got += value.length
         onProgress(got / m.bytes)
       }
-      if (got !== start + want) throw new Error('The download was not the file we expected.')
+      if (got !== start + want) throw new DownloadError(t('The download was not the file we expected.'))
     }
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw cancelled()
-    const msg = (e as Error).message
-    if (/^Could not get|^The download/.test(msg)) throw e
-    throw new Error(`Could not get the ${m.label}. Check your internet connection and try again.`)
+    if (e instanceof DownloadError) throw e
+    throw new Error(t('Could not get the {label}. Check your internet connection and try again.', { label: t(m.label) }))
   }
-  if ((await sha256(out.buffer)) !== m.sha256) throw new Error(`The ${m.label} did not download correctly. Try again.`)
+  if ((await sha256(out.buffer)) !== m.sha256) throw new Error(t('The {label} did not download correctly. Try again.', { label: t(m.label) }))
   try { await cache?.put(keyOf(m), new Response(out, { headers: { 'content-type': 'application/octet-stream' } })) } catch { /* private mode: it just downloads again next time */ }
   return { bytes: out.buffer, cached: false }
 }
