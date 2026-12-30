@@ -44,7 +44,7 @@ If it saved you some trouble, you can say thanks with a coffee. It's **optional*
 
 ## What it does
 
-- **Photos:** HEIC, WebP, AVIF, PNG, JPG, GIF and BMP to JPG, PNG or WebP. Resize, crop, rotate, compress.
+- **Photos:** HEIC, WebP, AVIF, SVG, PNG, JPG, GIF and BMP to JPG, PNG or WebP. Resize, crop, rotate, compress. Turn a logo or drawing into a clean SVG.
 - **PDF:** merge, split, reorder, rotate, delete pages, compress, PDF to images, images to PDF.
 - **Video and sound:** MP4, WebM, GIF, MP3, M4A and WAV. Trim, crop, resize.
 - **Archives:** open ZIP, RAR, 7z, TAR, GZ, ISO and CAB. Make ZIPs.

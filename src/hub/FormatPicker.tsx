@@ -1,7 +1,7 @@
 import type { Action, Combine, Group } from '../lib/planner.ts'
 import { formatTone, Segmented, type SegOption } from '../ui/index.ts'
 
-type Choice = 'jpeg' | 'png' | 'webp' | 'auto'
+type Choice = 'jpeg' | 'png' | 'webp' | 'svg' | 'auto'
 /** What is picked: one file per picture (a format), or all of them in one file (pdf, gif). */
 export type Pick = { to: Choice } | { combine: Combine }
 

@@ -85,7 +85,11 @@ export function ago(at: number, now = Date.now()): string {
 /** A small JPEG preview. Cheap to keep, and enough to recognise the picture. */
 export async function makeThumb(blob: Blob, edge = 240): Promise<ArrayBuffer | undefined> {
   try {
-    const bmp = await createImageBitmap(blob)
+    let bmp: ImageBitmap
+    if (blob.type === 'image/svg+xml') { // a vector cannot be decoded off-screen: draw it through <img>
+      const url = URL.createObjectURL(blob)
+      try { const img = new Image(); img.src = url; await img.decode(); bmp = await createImageBitmap(img, { resizeWidth: Math.min(edge, img.naturalWidth || edge) }) } finally { URL.revokeObjectURL(url) }
+    } else bmp = await createImageBitmap(blob)
     const k = Math.min(1, edge / Math.max(bmp.width, bmp.height))
     const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k))
     const c = new OffscreenCanvas(w, h)

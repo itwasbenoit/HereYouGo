@@ -1,8 +1,8 @@
 // Pure data + sniffing. No DOM, so it runs in the worker, in tests and in the build plugin.
 
-export type ImageFormat = 'jpeg' | 'png' | 'webp' | 'heic' | 'avif' | 'gif' | 'bmp'
-/** Formats a browser canvas can encode. HEIC/AVIF are decode-only on purpose. */
-export type OutputFormat = 'jpeg' | 'png' | 'webp'
+export type ImageFormat = 'jpeg' | 'png' | 'webp' | 'heic' | 'avif' | 'gif' | 'bmp' | 'svg'
+/** Formats we can make. A browser canvas encodes JPG, PNG and WebP; SVG is traced from the picture (image-svg). HEIC/AVIF are decode-only on purpose. */
+export type OutputFormat = 'jpeg' | 'png' | 'webp' | 'svg'
 
 export const FORMATS: Record<ImageFormat, { label: string; mime: string; ext: string }> = {
   jpeg: { label: 'JPG', mime: 'image/jpeg', ext: 'jpg' },
@@ -12,9 +12,10 @@ export const FORMATS: Record<ImageFormat, { label: string; mime: string; ext: st
   avif: { label: 'AVIF', mime: 'image/avif', ext: 'avif' },
   gif: { label: 'GIF', mime: 'image/gif', ext: 'gif' },
   bmp: { label: 'BMP', mime: 'image/bmp', ext: 'bmp' },
+  svg: { label: 'SVG', mime: 'image/svg+xml', ext: 'svg' },
 }
 
-export const OUTPUTS: OutputFormat[] = ['jpeg', 'png', 'webp']
+export const OUTPUTS: OutputFormat[] = ['jpeg', 'png', 'webp', 'svg']
 
 const HEIC_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1'])
 const AVIF_BRANDS = new Set(['avif', 'avis'])
@@ -33,7 +34,39 @@ export function sniff(b: Uint8Array): ImageFormat | null {
     if (HEIC_BRANDS.has(brand)) return 'heic'
     if (AVIF_BRANDS.has(brand)) return 'avif'
   }
+  if (looksLikeSvg(b)) return 'svg'
   return null
+}
+
+/** Skip a byte-order mark, blanks, an <?xml?> line, comments and a DOCTYPE; where the first real tag starts. */
+export function svgStart(text: string): number {
+  let i = text.charCodeAt(0) === 0xfeff ? 1 : 0
+  for (;;) {
+    while (i < text.length && /\s/.test(text[i])) i++
+    const rest = text.slice(i, i + 9)
+    const after = (token: string, len: number) => { const k = text.indexOf(token, i); return k < 0 ? -1 : k + len }
+    const end = rest.startsWith('<?') ? after('?>', 2)
+      : rest.startsWith('<!--') ? after('-->', 3)
+      : /^<!doctype/i.test(rest) ? doctypeEnd(text, i)
+      : -1
+    if (end < 0) return i
+    i = end
+  }
+}
+function doctypeEnd(text: string, from: number): number {
+  const open = text.indexOf('[', from), close = text.indexOf('>', from)
+  if (close < 0) return -1
+  if (open < 0 || open > close) return close + 1
+  const endSubset = text.indexOf(']', open)
+  const gt = endSubset < 0 ? -1 : text.indexOf('>', endSubset)
+  return gt < 0 ? -1 : gt + 1
+}
+
+/** SVG is text: it starts with <svg, after an optional XML line, comments and DOCTYPE. A web page that merely contains an <svg> does not count. */
+export function looksLikeSvg(b: Uint8Array): boolean {
+  if (b.length < 5 || (b[0] !== 0x3c && b[0] !== 0xef && b[0] !== 0x20 && b[0] !== 0x0a && b[0] !== 0x0d && b[0] !== 0x09)) return false
+  const text = new TextDecoder().decode(b.subarray(0, 16384))
+  return /^<svg[\s>]/i.test(text.slice(svgStart(text), svgStart(text) + 6))
 }
 
 /** photo.HEIC -> photo.jpg */
@@ -56,7 +89,7 @@ export function uniqueNames(names: string[]): string[] {
 }
 
 /** Formats we can read AND do something useful with today. The file picker offers exactly these. */
-export const INPUTS: ImageFormat[] = ['heic', 'jpeg', 'png', 'webp', 'avif', 'gif', 'bmp']
+export const INPUTS: ImageFormat[] = ['heic', 'jpeg', 'png', 'webp', 'avif', 'gif', 'bmp', 'svg']
 
 /** Video files we can turn into GIFs. Listed by type and extension: some systems give .mov or .mkv no type. */
 export const VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska']

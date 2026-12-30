@@ -78,6 +78,11 @@ export function Row({ label, info, children }: { label: string; /** plain words 
   )
 }
 
+/** One compact line: a short label in a fixed column, the control filling the rest. Lines stack so labels and chips line up. */
+export function Line({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="fld-grid"><span className="fld-lab">{label}</span>{children}</div>
+}
+
 /** A slider that moves between a short list of values, evenly spaced. */
 export function Stops({ label, stops, value, text, onChange }: { label: string; stops: number[]; value: number; text: (v: number) => string; onChange: (v: number) => void }) {
   const at = Math.max(0, stops.reduce((best, s, i) => (Math.abs(s - value) < Math.abs(stops[best] - value) ? i : best), 0))

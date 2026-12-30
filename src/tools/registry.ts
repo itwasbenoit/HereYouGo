@@ -71,7 +71,7 @@ function pdfTools(): ToolDef[] {
     ({ slug, title, h1, description: `${description} In your browser. ${PRIVATE}`, group: 'pdf', status: 'live', engine: 'pdf', action, ...extra })
   return [
     t('merge-pdf', 'Merge PDF: Combine PDF Files. Free, Private', 'Merge PDF', 'Combine PDF files into one, in the order you want.', 'merge'),
-    t('images-to-pdf', 'Images to PDF: JPG, PNG, HEIC to PDF. Private', 'Images to PDF', 'Turn photos and images into one PDF.', 'merge', { from: ['jpeg', 'png', 'webp', 'heic', 'avif', 'gif', 'bmp'], engine: 'image-convert', combine: 'pdf' }),
+    t('images-to-pdf', 'Images to PDF: JPG, PNG, HEIC to PDF. Private', 'Images to PDF', 'Turn photos and images into one PDF.', 'merge', { from: ['jpeg', 'png', 'webp', 'heic', 'avif', 'gif', 'bmp', 'svg'], engine: 'image-convert', combine: 'pdf' }),
     t('jpg-to-pdf', 'JPG to PDF Converter: Free, Private, No Upload', 'JPG to PDF', 'Turn JPG photos into a PDF.', 'merge', { from: ['jpeg'], engine: 'image-convert', combine: 'pdf' }),
     t('png-to-pdf', 'PNG to PDF Converter: Free, Private, No Upload', 'PNG to PDF', 'Turn PNG images into a PDF.', 'merge', { from: ['png'], engine: 'image-convert', combine: 'pdf' }),
     t('compress-pdf', 'Compress PDF: Make a PDF Smaller. Free, Private', 'Compress PDF', 'Make a PDF smaller by squeezing the pictures inside it.', 'smaller'),
@@ -148,7 +148,7 @@ function aiTools(): ToolDef[] {
 
 /** Tools that only exist as their own URL for search. Their job is covered by a listed tool, so "All tools" skips them. */
 const UNLISTED = [
-  'heic-to-png', 'webp-to-png', 'webp-to-jpg', 'png-to-jpg', 'jpg-to-png', 'png-to-webp', 'jpg-to-webp', 'avif-to-jpg',
+  'heic-to-png', 'webp-to-png', 'webp-to-jpg', 'png-to-jpg', 'jpg-to-png', 'png-to-webp', 'jpg-to-webp', 'avif-to-jpg', 'svg-to-jpg', 'svg-to-webp', 'png-to-svg', 'jpg-to-svg', 'webp-to-svg',
   'jpg-to-pdf', 'png-to-pdf', 'jpg-to-gif', 'png-to-gif',
   'mp4-to-gif', 'mov-to-gif', 'webm-to-gif', 'webm-to-mp4', 'mp4-to-mp3',
   'extract-zip', 'extract-rar', 'extract-7z', 'extract-tar-gz', '7z-to-zip', 'tar-to-zip',
@@ -156,6 +156,8 @@ const UNLISTED = [
 /** The label "All tools" shows when it should say more than the page's h1. */
 const LIST_LABEL: Record<string, string> = {
   'image-converter': 'Convert images (HEIC, WebP, PNG, JPG…)',
+  'image-to-svg': 'Turn a picture into an SVG (vectorize)',
+  'optimize-svg': 'Make an SVG smaller (optimize)',
   'images-to-gif': 'Images to GIF',
   'compress-video': 'Compress or trim video',
   'open-archive': 'Open ZIP, RAR, 7z and TAR',
@@ -179,15 +181,39 @@ const ALL: ToolDef[] = [
   pair('png', 'webp'),
   pair('jpeg', 'webp'),
   pair('avif', 'jpeg'),
+  ...(['png', 'jpeg', 'webp'] as const).map((f) => pair(f, 'svg', {
+    title: `${L(f)} to SVG Converter: Trace to Vector. Free, Private`,
+    description: `Turn a ${L(f)} into an SVG vector in your browser. Choose colours and detail. Nothing is uploaded.`,
+    note: 'Best for logos, icons, drawings and line art. Photos become large, painted-looking SVGs.',
+  })),
+  {
+    slug: 'image-to-svg',
+    title: 'Image to SVG: Vectorize a Picture. Free, Private',
+    h1: 'Image to SVG',
+    description: `Trace a logo, drawing or scan into a clean SVG vector. Choose colours and detail. Nothing is uploaded.`,
+    group: 'images', status: 'live', engine: 'image-convert', from: ['png', 'jpeg', 'webp', 'heic', 'avif', 'gif', 'bmp'], to: 'svg',
+    note: 'Best for logos, icons, drawings and line art. Photos become large, painted-looking SVGs.',
+  },
+  {
+    slug: 'optimize-svg',
+    title: 'Optimize SVG: Minify and Compress SVG Files. Free, Private',
+    h1: 'Optimize SVG',
+    description: 'Make an SVG file smaller without changing how it looks: minify paths, drop editor junk and scripts. Nothing is uploaded.',
+    group: 'images', status: 'live', engine: 'image-convert', from: ['svg'], to: 'svg', noun: 'SVG',
+    note: 'Lossless to the eye at 3 digits. Scripts, comments and editor data are taken out.',
+  },
+  pair('svg', 'png', { note: 'Drawn at 1024 to 4096 px so it stays sharp, with a see-through background.' }),
+  pair('svg', 'jpeg'),
+  pair('svg', 'webp'),
   {
     slug: 'image-converter',
     title: 'Image Converter: JPG, PNG, WebP, HEIC, AVIF. Free and Private',
     h1: 'Image converter',
-    description: 'Convert HEIC, WebP, AVIF, PNG, JPG, GIF and BMP images to JPG, PNG or WebP in your browser. Nothing is uploaded.',
+    description: 'Convert HEIC, WebP, AVIF, SVG, PNG, JPG, GIF and BMP images to JPG, PNG or WebP in your browser. Nothing is uploaded.',
     group: 'images',
     status: 'live',
     engine: 'image-convert',
-    from: ['heic', 'webp', 'avif', 'png', 'jpeg', 'gif', 'bmp'],
+    from: ['heic', 'webp', 'avif', 'png', 'jpeg', 'gif', 'bmp', 'svg'],
   },
   EDIT_PICTURE('resize-image', 'Resize Image: Make a Picture Smaller. Free, Private', 'Resize image', 'Change the size of a picture, or make several the same size. In your browser. Your pictures never leave your device: no upload, no account.'),
   EDIT_PICTURE('crop-image', 'Crop Image: Cut and Turn a Picture. Free, Private', 'Crop and turn image', 'Cut a picture to the part you want, or turn it the right way up. In your browser. Your pictures never leave your device.'),

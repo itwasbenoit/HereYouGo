@@ -13,6 +13,8 @@ export interface FileMeta extends ImageFacts {
   width?: number
   height?: number
   rotated?: boolean
+  /** SVG only: the artwork drawn as a PNG. The app works on this from then on. */
+  raster?: File
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -26,11 +28,18 @@ export function formatTaken(raw: unknown): string | undefined {
 }
 
 export async function readMeta(file: File): Promise<FileMeta> {
-  const head = new Uint8Array(await file.slice(0, 512).arrayBuffer())
+  const head = new Uint8Array(await file.slice(0, 16384).arrayBuffer())
   let kind = detectKind(head)
   // An ISO disc image says so 32 KB in.
   if (kind.family === 'unknown' && file.size > 0x8006 && new TextDecoder().decode(await file.slice(0x8001, 0x8006).arrayBuffer()) === 'CD001') kind = { family: 'archive', format: 'iso' }
   const meta: FileMeta = { kind }
+  if (kind.family === 'image' && kind.format === 'svg') {
+    try {
+      const { rasterizeSvg } = await import('../tools/image-convert/svg.ts')
+      const r = await rasterizeSvg(file)
+      return { kind, alpha: true, width: r.width, height: r.height, raster: new File([r.png], file.name, { type: 'image/png', lastModified: file.lastModified }) }
+    } catch { return { kind: { family: 'unknown', format: 'unknown' } } }
+  }
   if (kind.family !== 'image') return meta
 
   Object.assign(meta, inspectImage(kind.format, new Uint8Array(await file.slice(0, kind.format === 'gif' ? 4_000_000 : 8192).arrayBuffer())))

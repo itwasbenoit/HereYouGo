@@ -7,6 +7,10 @@ import { readMeta, type FileMeta } from '../lib/metadata.ts'
 import { groupId, planGroups, recommendFor, warningsFor, type Capabilities, type Combine, type Group } from '../lib/planner.ts'
 import type { ToolDef } from '../tools/registry.ts'
 import type { ConvertOptions } from '../tools/image-convert/convert.ts'
+import { DEFAULT_TRACE } from '../tools/image-svg/settings.ts'
+import { DEFAULT_OPTIMIZE, optimizeSvg } from '../tools/image-svg/optimize.ts'
+import { TraceFields, TraceStyle } from './TraceFields.tsx'
+import { OptimizeFields } from './OptimizeFields.tsx'
 import { acceptAttr, outputName, type OutputFormat } from '../tools/image-convert/formats.ts'
 import { ConvertPool } from '../tools/image-convert/runner.ts'
 import { probeCaps } from './caps.ts'
@@ -51,14 +55,14 @@ const waiting = <main className="bench"><p className="loading"><span className="
 type Choice = OutputFormat | 'auto'
 interface Out { blob: Blob; url: string; name: string; w: number; h: number; decoder: 'native' | 'wasm'; same?: boolean }
 interface Job { to: OutputFormat; status: 'working' | 'done' | 'error'; out?: Out; error?: string }
-interface Item { id: string; file: File; /** turn and crop, set on the crop screen */ edit?: Edit; meta?: FileMeta; job?: Job; /** undefined = not tried yet, null = nothing to show */ preview?: Preview | null; /** a choice to apply as soon as the file is understood ('Convert again') */ want?: Choice; histId?: string; /** the picture after the smart edits, and what could not be done exactly */ src?: { key: string; file: File; factor: 1 | 2 | 4; note?: string }; /** what is going on right now, in plain words */ busy?: string }
+interface Item { id: string; file: File; /** an SVG as it came: `file` is its picture (PNG), this is the artwork itself */ orig?: File; /** turn and crop, set on the crop screen */ edit?: Edit; meta?: FileMeta; job?: Job; /** undefined = not tried yet, null = nothing to show */ preview?: Preview | null; /** a choice to apply as soon as the file is understood ('Convert again') */ want?: Choice; histId?: string; /** the picture after the smart edits, and what could not be done exactly */ src?: { key: string; file: File; factor: 1 | 2 | 4; note?: string }; /** what is going on right now, in plain words */ busy?: string }
 
 let seq = 0
 /** On a phone the finished picture is the first thing to see: crop handles over it would just get in the way of scrolling. */
 const firstView = (): 'new' | 'original' => (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'new' : 'original')
 /** Width and height the way the picture looks on screen. The preview is always turned the right way up, the file's own numbers may not be. */
 const orientedDims = (it: Item): [number, number] | undefined => it.preview ? [it.preview.width, it.preview.height] : it.meta?.width && it.meta.height ? [it.meta.width, it.meta.height] : undefined
-const TO_NAME: Record<OutputFormat, string> = { jpeg: 'JPG', png: 'PNG', webp: 'WebP' }
+const TO_NAME: Record<OutputFormat, string> = { jpeg: 'JPG', png: 'PNG', webp: 'WebP', svg: 'SVG' }
 
 export function Hub({ tool }: { tool?: ToolDef }) {
   const pool = useRef<ConvertPool>(null as unknown as ConvertPool)
@@ -73,7 +77,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const items = useMemo(() => (activeFocus ? all.filter((i) => inFocus(i, activeFocus)) : all), [all, activeFocus]) // eslint-disable-line react-hooks/exhaustive-deps
   const [chosen, setChosen] = useState<Record<string, Choice>>({})
   const [prefs] = useState(loadPrefs)
-  const [opts, setOpts] = useState<Omit<ConvertOptions, 'to'>>(() => { const p = loadPrefs(); return { quality: p.quality, background: p.background, maxEdge: p.maxEdge, colors: 0, scale: tool?.ai?.scale, keepMeta: p.keepMeta } })
+  const [opts, setOpts] = useState<Omit<ConvertOptions, 'to'>>(() => { const p = loadPrefs(); return { quality: p.quality, background: p.background, maxEdge: p.maxEdge, colors: 0, scale: tool?.ai?.scale, keepMeta: p.keepMeta, trace: DEFAULT_TRACE } })
   // Smart edits (remove or blur the background, make bigger) run first; everything else works on their result.
   const ai = useRef<AiPipeline>(null as unknown as AiPipeline)
   ai.current ??= new AiPipeline()
@@ -116,7 +120,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
     setFocus(null)
     setItems((xs) => [...xs, ...fresh])
     setStatus(`${files.length} ${files.length === 1 ? 'file' : 'files'} added`)
-    for (const f of fresh) void readMeta(f.file).then((meta) => setItems((xs) => xs.map((x) => (x.id === f.id ? { ...x, meta } : x))))
+    for (const f of fresh) void readMeta(f.file).then((meta) => setItems((xs) => xs.map((x) => (x.id === f.id ? { ...x, meta, file: meta.raster ?? x.file, orig: meta.raster ? x.file : undefined } : x))))
     return fresh.map((f) => f.id)
   }, [])
 
@@ -202,13 +206,26 @@ export function Hub({ tool }: { tool?: ToolDef }) {
     // Smart edits: the background choice, and how much bigger the Size slider asks for (past "Original" is AI).
     const it0 = itemsRef.current.find((x) => x.id === id)
     const d0 = it0 && orientedDims(it0), sized = d0 && editedSize(d0[0], d0[1], edit)
-    const job: AiJob = { ...smartRef.current, factor: sized ? enlargeFactor(sized[0], sized[1], optsRef.current) : 1 }
+    const job: AiJob = { ...smartRef.current, factor: sized && choice !== 'svg' ? enlargeFactor(sized[0], sized[1], optsRef.current) : 1 }
     const smartOn = aiActive(job)
     let to: OutputFormat = choice === 'auto' ? recommendFor(meta, capsRef.current ?? { webpEncode: true, videoDecode: false }) : choice
     if (choice === 'auto' && job.background === 'remove' && to === 'jpeg') to = 'png' // a removed background is see-through
     const token = (runs.current.get(id) ?? 0) + 1
     runs.current.set(id, token)
     const swap = (j: Job) => setItems((xs) => xs.map((x) => { if (x.id !== id) return x; if (x.job?.out && j.out?.url !== x.job.out.url) { URL.revokeObjectURL(x.job.out.url); urls.current.delete(x.job.out.url) } return { ...x, job: j, busy: undefined } }))
+    // An SVG going to SVG is made smaller as the artwork it is, not traced from its picture. Lossless, so turning, cropping and sizing do not apply.
+    const artwork = choice === 'svg' && meta.kind.format === 'svg' ? it0?.orig : undefined
+    if (artwork) {
+      setItems((xs) => xs.map((x) => (x.id === id ? { ...x, job: { to: 'svg', status: 'working', out: x.job?.out }, busy: undefined } : x)))
+      void artwork.text().then((t) => optimizeSvg(t, optsRef.current.optimize ?? DEFAULT_OPTIMIZE)).then((r) => {
+        if (runs.current.get(id) !== token) return
+        const blob = new Blob([r.svg], { type: 'image/svg+xml' }), url = URL.createObjectURL(blob); urls.current.add(url)
+        const out: Out = { blob, url, name: outputName(artwork.name, 'svg'), w: meta.width ?? 0, h: meta.height ?? 0, decoder: 'native', same: r.after >= r.before }
+        swap({ to: 'svg', status: 'done', out })
+        void record(id, artwork, meta, 'svg', out)
+      }, (e: Error) => { if (runs.current.get(id) === token) setItems((xs) => xs.map((x) => (x.id === id ? { ...x, job: { to: 'svg', status: 'error', error: `This SVG could not be optimized (${e.message})` }, busy: undefined } : x))) })
+      return
+    }
     // Same format in and out ("Smaller JPG", "Smaller PNG"): the file is squeezed again. A PNG is squeezed by using fewer colours.
     const sameFormat = !smartOn && meta.kind.family === 'image' && meta.kind.format === to
     const colors = to === 'png' ? (sameFormat ? optsRef.current.colors || 256 : optsRef.current.colors) : 0
@@ -377,7 +394,7 @@ export function Hub({ tool }: { tool?: ToolDef }) {
   const hasGps = items.some((i) => i.meta?.gps)
   /** some picture carries its date, camera or location: then keeping or leaving them out is a choice */
   const hasDetails = items.some((i) => i.meta?.gps || i.meta?.make || i.meta?.model || i.meta?.taken)
-  const before = done.reduce((n, i) => n + i.file.size, 0)
+  const before = done.reduce((n, i) => n + (i.orig ?? i.file).size, 0)
   const grew = done.length === 1 && !!done[0].job?.out && !done[0].job.out.same && done[0].job.out.blob.size > done[0].file.size * 1.05 && (done[0].job.to === 'jpeg' || done[0].job.to === 'webp')
   const after = done.reduce((n, i) => n + (i.job?.out?.blob.size ?? 0), 0)
   const downloadAll = () => saveMany(done.map((i) => ({ name: i.job!.out!.name, blob: i.job!.out!.blob })), 'hereyougo-files.zip')
@@ -432,6 +449,8 @@ export function Hub({ tool }: { tool?: ToolDef }) {
     note: combine.error ? <p className="warn-note" role="alert">{combine.error}</p>
       : activeCombine === 'gif' && cOut && !gifStale && cOut.blob.size > 15 * 1024 * 1024 ? <p className="warn-note">This GIF is large ({formatBytes(cOut.blob.size)}). Many sites and chat apps refuse files over 10 to 15 MB. Try fewer colours or a smaller width.</p> : undefined,
   }
+  /** SVGs being made smaller as they are: nothing to resize */
+  const svgOnly = jobTargets.size === 1 && jobTargets.has('svg') && items.length > 0 && items.every((i) => i.orig)
   const hasLossy = jobTargets.has('jpeg') || jobTargets.has('webp')
   // See-through areas (a removed background, a PNG with holes) need a colour when the picture is saved as a JPG.
   const fillField = jobTargets.has('jpeg') && (anyAlpha || smart.background === 'remove') ? (
@@ -536,8 +555,11 @@ export function Hub({ tool }: { tool?: ToolDef }) {
                         <Slider value={opts.quality} min={0.1} max={1} step={0.01} snap={0.02} marks={QUALITY_MARKS} label="Quality" valueText={`${Math.round(opts.quality * 100)} percent`} onChange={(v) => setOpt({ quality: v }, false)} onCommit={settle} />
                       </div>
                     ) : null}
+                    {jobTargets.has('svg') && items.some((i) => i.orig) && <OptimizeFields value={opts.optimize ?? DEFAULT_OPTIMIZE} onChange={(optimize) => setOpt({ optimize }, true)} />}
+                    {jobTargets.has('svg') && items.some((i) => !i.orig) && <TraceFields value={opts.trace ?? DEFAULT_TRACE} onChange={(trace, now) => setOpt({ trace }, now)} onCommit={settle} />}
                     {jobTargets.has('png') && <ColoursField value={opts.colors ?? 0} onChange={(v) => setOpt({ colors: v }, false)} onCommit={settle} />}
-                    <SizeField rule={opts} dims={shownDims} many={items.length > 1} max={maxBig} onChange={(r) => setOpt(r, false)} onCommit={settle} />
+                    {!(svgOnly) && <SizeField rule={opts} dims={shownDims} many={items.length > 1} max={jobTargets.size === 1 && jobTargets.has('svg') ? 1 : maxBig} onChange={(r) => setOpt(r, false)} onCommit={settle} />}
+                    {jobTargets.has('svg') && items.some((i) => !i.orig) && <TraceStyle value={opts.trace ?? DEFAULT_TRACE} onChange={(trace, now) => setOpt({ trace }, now)} />}
                     {!aiSupported() && fillField}
                     {hasDetails && (jobTargets.has('jpeg') || jobTargets.has('png')) && (
                       <Row label="Photo details" info="Photos can carry the date, the camera and where they were taken. Remove leaves all of that out of the new file. Keep copies it over, so anyone you send the file to can see it. WebP files cannot keep them.">

@@ -3,6 +3,8 @@
 import { cropRect, isFullCrop, turnedSize, type Crop, type Turn } from './edit.ts'
 import { fitSize } from './size.ts'
 import { keepDetails } from './exif.ts'
+import type { OptimizeSettings } from '../image-svg/optimize.ts'
+import type { TraceSettings } from '../image-svg/settings.ts'
 import { FORMATS, sniff, type ImageFormat, type OutputFormat } from './formats.ts'
 
 export interface ConvertOptions {
@@ -23,6 +25,10 @@ export interface ConvertOptions {
   crop?: Crop
   /** copy the original's date, camera and location into the new file (JPG and PNG). Off: they are left out. */
   keepMeta?: boolean
+  /** SVG only: how to trace the picture */
+  trace?: TraceSettings
+  /** SVG to SVG: how far to squeeze it. Used by the hub, not the worker (that is a different job: it never draws the picture). */
+  optimize?: OptimizeSettings
 }
 
 export interface ConvertResult {
@@ -84,7 +90,8 @@ export async function convertImage(file: Blob, o: ConvertOptions): Promise<Conve
 
   const canvas = new OffscreenCanvas(w, h)
   const ctx = canvas.getContext('2d')!
-  if (o.to === 'jpeg') {
+  // JPG has no see-through; black and white tracing needs a page to be black on
+  if (o.to === 'jpeg' || (o.to === 'svg' && o.trace?.look === 'bw')) {
     ctx.fillStyle = o.background
     ctx.fillRect(0, 0, w, h)
   }
@@ -92,8 +99,14 @@ export async function convertImage(file: Blob, o: ConvertOptions): Promise<Conve
   ctx.drawImage(source, piece.x, piece.y, piece.w, piece.h, 0, 0, w, h)
   bitmap.close()
 
-  const mime = FORMATS[o.to].mime
-  const details = (b: Blob) => (o.keepMeta ? keepDetails(b, file, o.to, w, h) : Promise.resolve(b))
+  if (o.to === 'svg') {
+    const { traceCanvas } = await import('../image-svg/trace.ts') // the tracer is a 700 KB WebAssembly file, fetched on first use
+    const { DEFAULT_TRACE } = await import('../image-svg/settings.ts')
+    return { blob: await traceCanvas(canvas, o.trace ?? DEFAULT_TRACE), from, decoder, width: w, height: h, srcWidth, srcHeight }
+  }
+  const to = o.to // not SVG from here on
+  const mime = FORMATS[to].mime
+  const details = (b: Blob) => (o.keepMeta ? keepDetails(b, file, to, w, h) : Promise.resolve(b))
   if (o.to === 'png' && o.colors && o.colors > 0) {
     const { default: UPNG } = await import('upng-js') // small pure-JS encoder, loaded only when colours are reduced
     const px = ctx.getImageData(0, 0, w, h)
@@ -103,7 +116,7 @@ export async function convertImage(file: Blob, o: ConvertOptions): Promise<Conve
   const blob = await canvas.convertToBlob({ type: mime, quality: o.quality })
   // Safari silently returns a PNG when asked for WebP. Never hand that back labelled as WebP.
   if (blob.type !== mime) {
-    throw new ConvertError('encode-unsupported', `This browser cannot create ${FORMATS[o.to].label} files. Pick JPG or PNG.`)
+    throw new ConvertError('encode-unsupported', `This browser cannot create ${FORMATS[to].label} files. Pick JPG or PNG.`)
   }
   return { blob: await details(blob), from, decoder, width: w, height: h, srcWidth, srcHeight }
 }

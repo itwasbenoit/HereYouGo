@@ -265,6 +265,8 @@
 
 /* the little "i" that explains a setting in plain words */
 .fld-line.plain{flex-wrap:wrap}
+.fld-grid{display:grid;grid-template-columns:68px 1fr;align-items:center;gap:8px}.fld-lab{font:700 .9rem var(--font)}
+.seg-row.sm{gap:6px;flex-wrap:nowrap}.seg-row.sm button{min-height:36px;min-width:0;padding:0 4px;font-size:.84rem;border-width:2px}
 .row-label{display:inline-flex;align-items:center;gap:7px}
 .info-btn{width:20px;height:20px;border-radius:50%;border:2px solid var(--muted);background:none;color:var(--muted);font:800 .72rem/1 var(--font);padding:0;display:inline-grid;place-items:center;cursor:pointer}
 .info-btn:hover,.info-btn[aria-expanded=true]{border-color:var(--ink);background:var(--ink);color:#fff}

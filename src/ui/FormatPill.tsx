@@ -1,6 +1,6 @@
 import { formatName } from '../lib/kinds.ts'
 
-const TONE: Record<string, string> = { jpeg: 'var(--orange)', png: 'var(--blue)', webp: 'var(--green)', heic: 'var(--purple)', avif: 'var(--pink)', gif: 'var(--teal)', bmp: 'var(--slate)', pdf: 'var(--rust)', mp4: 'var(--blue)', webm: 'var(--green)', mp3: 'var(--orange)', m4a: 'var(--purple)', wav: 'var(--slate)' }
+const TONE: Record<string, string> = { jpeg: 'var(--orange)', png: 'var(--blue)', webp: 'var(--green)', heic: 'var(--purple)', avif: 'var(--pink)', gif: 'var(--teal)', bmp: 'var(--slate)', svg: 'var(--pink)', pdf: 'var(--rust)', mp4: 'var(--blue)', webm: 'var(--green)', mp3: 'var(--orange)', m4a: 'var(--purple)', wav: 'var(--slate)' }
 /** 'JPG', 'jpg' and 'jpeg' are all the same format. */
 const canon = (f: string) => { const k = f.toLowerCase(); return k === 'jpg' ? 'jpeg' : k }
 

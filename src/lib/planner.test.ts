@@ -57,7 +57,8 @@ describe('planGroups', () => {
   it('offers every output format as a smaller version of itself', () => {
     const jpg = file('x', b(0xff, 0xd8, 0xff, 0xe0))
     const g = planGroups([jpg], caps)
-    expect(g[0].actions.map((a) => a.to).filter(Boolean)).toEqual(['jpeg', 'png', 'webp'])
+    expect(g[0].actions.map((a) => a.to).filter(Boolean)).toEqual(['jpeg', 'png', 'webp', 'svg'])
+    expect(g[0].actions.find((a) => a.to === 'svg')?.title).toBe('SVG')
     expect(g[0].actions.find((a) => a.to === 'jpeg')?.title).toBe('Smaller JPG')
     expect(g[0].actions.find((a) => a.to === 'jpeg')?.recommended).toBeFalsy()
     const png = planGroups([file('p', b(0x89, 'PNG', 13, 10, 26, 10))], caps)

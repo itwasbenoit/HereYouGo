@@ -40,11 +40,12 @@ export const groupId = (k: Kind) => (k.family === 'image' ? 'image' : kindKey(k)
 
 export interface PlanFile { id: string; meta: FileMeta }
 
-const TO_NAME: Record<OutputFormat, string> = { jpeg: 'JPG', png: 'PNG', webp: 'WebP' }
+const TO_NAME: Record<OutputFormat, string> = { jpeg: 'JPG', png: 'PNG', webp: 'WebP', svg: 'SVG' }
 
 /** The best target for one file. Looks at the actual file, not just its format. */
 export function recommendFor(meta: FileMeta, caps: Capabilities): OutputFormat {
   const format = meta.kind.format
+  if (format === 'svg') return 'png' // artwork is usually see-through
   if (format === 'jpeg') return caps.webpEncode ? 'webp' : 'jpeg'
   if (format === 'png') return meta.alpha ? (caps.webpEncode ? 'webp' : 'jpeg') : 'jpeg'
   if (format === 'webp' || format === 'avif' || format === 'gif') return meta.alpha && format !== 'gif' ? 'png' : format === 'gif' ? (meta.animated ? 'png' : 'jpeg') : 'jpeg'
@@ -58,7 +59,7 @@ function imageActions(metas: FileMeta[], caps: Capabilities): Action[] {
   const rec: OutputFormat | 'auto' = recs.size === 1 ? [...recs][0] : 'auto'
   const actions: Action[] = []
   if (rec === 'auto') actions.push({ id: 'image:auto', title: 'Best for each', status: 'ready', recommended: true, to: 'auto' })
-  for (const to of ['jpeg', 'png', 'webp'] as OutputFormat[]) {
+  for (const to of ['jpeg', 'png', 'webp', 'svg'] as OutputFormat[]) {
     // Same format in and out is real: a smaller file. JPG and WebP lower the quality, PNG uses fewer colours.
     const allSame = metas.every((m) => sameFormat(m, to))
     const unavailable = to === 'webp' && !caps.webpEncode
