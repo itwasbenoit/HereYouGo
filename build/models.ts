@@ -17,6 +17,24 @@ const CACHE = path.resolve('node_modules/.cache/hereyougo-models')
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 const loaded = new Map<string, Promise<Buffer>>()
 
+/** Shared CI addresses often get rate-limited (429) by Hugging Face, so retry with backoff. Set HF_TOKEN to authenticate. */
+async function download(id: string, url: string): Promise<Buffer> {
+  const headers: Record<string, string> = process.env.HF_TOKEN ? { authorization: `Bearer ${process.env.HF_TOKEN}` } : {}
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(url, { headers })
+      if (res.ok) return Buffer.from(await res.arrayBuffer())
+      if (attempt >= 6 || (res.status < 500 && res.status !== 429)) throw new Error(`[models] ${id}: ${res.status} from ${url}`)
+      const wait = Math.min(Number(res.headers.get('retry-after')) * 1000 || 5000 * 2 ** (attempt - 1), 60000)
+      console.log(`[models] ${id}: ${res.status}, retrying in ${Math.round(wait / 1000)}s (${attempt}/5)`)
+      await new Promise((r) => setTimeout(r, wait))
+    } catch (e) {
+      if (String(e).startsWith('Error: [models]') || attempt >= 6) throw e
+      await new Promise((r) => setTimeout(r, 5000 * attempt))
+    }
+  }
+}
+
 function bytesOf(m: Model): Promise<Buffer> {
   let p = loaded.get(m.id)
   if (!p) {
@@ -25,9 +43,7 @@ function bytesOf(m: Model): Promise<Buffer> {
       if (fs.existsSync(file)) { const b = fs.readFileSync(file); if (sha(b) === m.sha256) return b }
       const url = ORIGIN[m.id]
       console.log(`[models] downloading ${m.id} (${Math.round(m.bytes / 1e6)} MB) once for the build`)
-      const res = await fetch(url)
-      if (!res.ok) throw new Error(`[models] ${m.id}: ${res.status} from ${url}`)
-      const b = Buffer.from(await res.arrayBuffer())
+      const b = await download(m.id, url)
       if (b.length !== m.bytes || sha(b) !== m.sha256) throw new Error(`[models] ${m.id}: the file is not the pinned one`)
       fs.mkdirSync(CACHE, { recursive: true })
       fs.writeFileSync(file, b)
